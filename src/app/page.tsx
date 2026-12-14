@@ -106,12 +106,9 @@ export default function StaffHomePage() {
     <div className="flex min-h-screen flex-col bg-[#F8F5F2] text-[#1A1715] lg:flex-row">
       <aside className="flex w-full shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:w-60">
         <div className="space-y-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF7A36] font-display text-base font-extrabold text-white">4</span>
-            <div className="min-w-0">
-              <div className="font-display text-sm font-bold text-white">Prep404 Staff</div>
-              <div className="truncate text-[11px] text-[#C4B5C0]">staff.prep404.app</div>
-            </div>
+          <div className="space-y-1">
+            <img src="/prep404_horizontal_light_text.png" alt="Prep404" className="h-9 w-auto object-contain" />
+            <div className="truncate text-[11px] font-medium text-[#C4B5C0]">Staff &amp; Teacher Portal · staff.prep404.app</div>
           </div>
 
           <nav aria-label="Staff workspace" className="flex flex-wrap gap-1.5 lg:flex-col">

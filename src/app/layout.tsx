@@ -5,6 +5,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Prep404 | Staff & Teacher Portal',
   description: 'Teacher classroom management, exam assignments, and Question Setter authoring for Prep404',
+  icons: { icon: '/favicon.ico' },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

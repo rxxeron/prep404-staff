@@ -58,10 +58,12 @@ export const StaffLogin: React.FC<StaffLoginProps> = ({ onSignedIn }) => {
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] px-4 py-10 text-[#1A1715]">
       <section className="w-full max-w-md space-y-5 rounded-[20px] border border-[#E2DED8] bg-white p-8 shadow-sm">
-        <div className="space-y-2 text-center">
-          <div className="mx-auto inline-flex items-center gap-2 rounded-full bg-[#2E1426] px-3.5 py-1.5 text-xs font-bold text-white">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FF7A36] text-[11px] font-extrabold text-white">4</span>
-            Prep404 Staff
+        <div className="space-y-3 text-center">
+          <div className="mx-auto flex flex-col items-center gap-2">
+            <img src="/prep404_horizontal_transparent.png" alt="Prep404" className="h-11 w-auto object-contain" />
+            <span className="inline-flex items-center rounded-full bg-[#2E1426] px-3 py-1 text-[11px] font-bold text-white">
+              Staff &amp; Teacher Portal
+            </span>
           </div>
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Teachers &amp; Question Setters</h1>
           <p className="text-xs text-[#5C5650]">Run private batches, assign tests, and author verified questions without full admin access.</p>
