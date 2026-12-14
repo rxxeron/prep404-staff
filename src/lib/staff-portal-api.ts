@@ -10,7 +10,7 @@ export type StaffModulePermission =
   | 'audit'
   | 'staff_admin';
 
-export type StaffWorkspaceTab = 'classes' | 'setter' | 'blueprints' | 'exams' | 'stats';
+export type StaffWorkspaceTab = 'classes' | 'setter' | 'blueprints' | 'exams' | 'cohorts' | 'stats';
 
 export interface StaffAccessProfile {
   userId: string;
@@ -167,6 +167,78 @@ export interface TargetSummaryItem {
   first_choice: number;
 }
 
+export interface BatchItem {
+  code: string;
+  name: string;
+  target_year: number | null;
+  kind: 'hsc' | 'admission' | 'private_university' | 'custom';
+  description: string | null;
+  is_active: boolean;
+  cohort_count?: number;
+  active_learners?: number;
+}
+
+export interface PlanItem {
+  code: string;
+  name: string;
+  description: string | null;
+  batch_code: string | null;
+  price_paisa: number;
+  period_days: number;
+  features: string[];
+  registration_opens_at: string | null;
+  registration_closes_at: string | null;
+  registration_status?: 'always_open' | 'upcoming' | 'open' | 'closed';
+  benefit_notes: string | null;
+  is_active: boolean;
+  sold_30d?: number;
+  linked_cohorts?: number;
+}
+
+export interface CohortItem {
+  code: string;
+  name: string;
+  description: string | null;
+  batch_code: string | null;
+  batch_name?: string | null;
+  plan_code: string | null;
+  plan_name?: string | null;
+  features: string[];
+  effective_features: string[];
+  registration_opens_at: string;
+  registration_closes_at: string;
+  registration_status: 'always_open' | 'upcoming' | 'open' | 'closed';
+  starts_at: string;
+  ends_at: string;
+  max_seats: number | null;
+  allow_free_self_enroll: boolean;
+  auto_grant_on_plan: boolean;
+  is_active: boolean;
+  active_members: number;
+  total_members?: number;
+}
+
+export interface CohortMemberItem {
+  id: string;
+  cohort_code: string;
+  user_id: string;
+  status: 'active' | 'revoked' | 'completed';
+  source: 'self_registered' | 'staff_assigned' | 'plan_checkout';
+  benefit_starts_at: string;
+  benefit_ends_at: string;
+  custom_features: string[] | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export const BENEFIT_FEATURE_OPTIONS = [
+  { id: 'ai_tutor', label: 'AI Tutor (200/day)' },
+  { id: 'unlimited_mocks', label: 'Unlimited Mocks' },
+  { id: 'omr_packs', label: 'Printable OMR Packs' },
+  { id: 'live_exams', label: 'Live Ranked Exams' },
+  { id: 'mentor_access', label: 'Mentor Inbox Support' },
+] as const;
+
 export const STAFF_TAB_DEFINITIONS: Array<{
   id: StaffWorkspaceTab;
   label: string;
@@ -176,6 +248,7 @@ export const STAFF_TAB_DEFINITIONS: Array<{
   { id: 'setter', label: 'Question Setter Studio', subtitle: 'Author bilingual MCQs & bank items' },
   { id: 'blueprints', label: 'University Blueprints', subtitle: 'Upcoming dates, semesters, requirements & types' },
   { id: 'exams', label: 'Exam Scheduler & Topics', subtitle: 'Curate topics, build & publish exams' },
+  { id: 'cohorts', label: 'Batches, Plans & Cohorts', subtitle: 'Registration windows & user benefit grants' },
   { id: 'stats', label: 'Platform Stats', subtitle: 'Learner reach, bank coverage & demand' },
 ];
 
@@ -206,6 +279,9 @@ export function resolveStaffTabs(input: {
   }
   if (perms.has('exams')) {
     tabs.push('exams');
+  }
+  if (perms.has('billing')) {
+    tabs.push('cohorts');
   }
   if (perms.has('stats')) {
     tabs.push('stats');
@@ -383,4 +459,105 @@ export const StaffPortalApi = {
 
   getTargetsSummary: (token: string) =>
     portalReq<{ items?: TargetSummaryItem[]; summary?: TargetSummaryItem[] }>(token, '/api/v2/management/targets/summary'),
+
+  listBatches: (token: string) =>
+    portalReq<{ batches: BatchItem[] }>(token, '/api/v2/management/billing/batches'),
+
+  upsertBatch: (
+    token: string,
+    code: string,
+    payload: { name: string; targetYear?: number | null; kind: BatchItem['kind']; description?: string | null; isActive?: boolean },
+  ) =>
+    portalReq<{ code: string }>(token, `/api/v2/management/billing/batches/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  listPlans: (token: string) =>
+    portalReq<{ plans: PlanItem[] }>(token, '/api/v2/management/billing/plans'),
+
+  upsertPlan: (
+    token: string,
+    code: string,
+    payload: {
+      name: string;
+      description?: string | null;
+      batchCode?: string | null;
+      pricePaisa: number;
+      periodDays: number;
+      features: string[];
+      registrationOpensAt?: string | null;
+      registrationClosesAt?: string | null;
+      benefitNotes?: string | null;
+      isActive?: boolean;
+    },
+  ) =>
+    portalReq<{ code: string }>(token, `/api/v2/management/billing/plans/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  listCohorts: (token: string) =>
+    portalReq<{ cohorts: CohortItem[] }>(token, '/api/v2/management/billing/cohorts'),
+
+  upsertCohort: (
+    token: string,
+    code: string,
+    payload: {
+      name: string;
+      description?: string | null;
+      batchCode?: string | null;
+      planCode?: string | null;
+      features: string[];
+      registrationOpensAt: string;
+      registrationClosesAt: string;
+      startsAt: string;
+      endsAt: string;
+      maxSeats?: number | null;
+      allowFreeSelfEnroll?: boolean;
+      autoGrantOnPlan?: boolean;
+      isActive?: boolean;
+    },
+  ) =>
+    portalReq<{ code: string }>(token, `/api/v2/management/billing/cohorts/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  listCohortMembers: (token: string, cohortCode: string) =>
+    portalReq<{ members: CohortMemberItem[] }>(token, `/api/v2/management/billing/cohorts/${encodeURIComponent(cohortCode)}/members`),
+
+  resolveLearners: (
+    token: string,
+    payload: { emails?: string[]; userIds?: string[]; hscBatch?: number; institutionCode?: string; limit?: number },
+  ) =>
+    portalReq<{ userIds: string[]; matches: Array<{ userId: string; displayName: string | null; hscBatch: number | null; email?: string }>; unmatchedEmails: string[] }>(
+      token,
+      '/api/v2/management/learners/resolve',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  assignCohortMembers: (
+    token: string,
+    cohortCode: string,
+    payload: {
+      userIds: string[];
+      benefitStartsAt?: string;
+      benefitEndsAt?: string;
+      customFeatures?: string[] | null;
+      notes?: string;
+    },
+  ) =>
+    portalReq<{ assigned: number; cohortCode: string }>(
+      token,
+      `/api/v2/management/billing/cohorts/${encodeURIComponent(cohortCode)}/members`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  revokeCohortMember: (token: string, cohortCode: string, userId: string) =>
+    portalReq<{ revoked: boolean }>(
+      token,
+      `/api/v2/management/billing/cohorts/${encodeURIComponent(cohortCode)}/members/${encodeURIComponent(userId)}/revoke`,
+      { method: 'POST', body: '{}' },
+    ),
 };
