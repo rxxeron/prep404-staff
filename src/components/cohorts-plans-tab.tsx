@@ -14,11 +14,16 @@ interface CohortsPlansTabProps {
   token: string;
 }
 
-function toLocalDateTime(iso?: string | null, offsetDays = 0): string {
-  const d = iso ? new Date(iso) : new Date(Date.now() + offsetDays * 86_400_000);
+function toLocalDateTime(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function defaultOffsetDateTime(offsetDays = 0): string {
+  return toLocalDateTime(new Date(Date.now() + offsetDays * 86_400_000).toISOString());
 }
 
 export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
@@ -48,6 +53,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [planCloses, setPlanCloses] = useState('');
   const [planFeatures, setPlanFeatures] = useState<string[]>(['ai_tutor', 'unlimited_mocks']);
   const [planBenefitNotes, setPlanBenefitNotes] = useState('');
+  const [planIsActive, setPlanIsActive] = useState(true);
 
   // Cohort form
   const [cohortCode, setCohortCode] = useState('');
@@ -55,10 +61,10 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [cohortDesc, setCohortDesc] = useState('');
   const [cohortBatch, setCohortBatch] = useState('');
   const [cohortPlan, setCohortPlan] = useState('');
-  const [cohortRegOpens, setCohortRegOpens] = useState(toLocalDateTime(null, 0));
-  const [cohortRegCloses, setCohortRegCloses] = useState(toLocalDateTime(null, 14));
-  const [cohortStarts, setCohortStarts] = useState(toLocalDateTime(null, 0));
-  const [cohortEnds, setCohortEnds] = useState(toLocalDateTime(null, 90));
+  const [cohortRegOpens, setCohortRegOpens] = useState(() => defaultOffsetDateTime(0));
+  const [cohortRegCloses, setCohortRegCloses] = useState(() => defaultOffsetDateTime(14));
+  const [cohortStarts, setCohortStarts] = useState(() => defaultOffsetDateTime(0));
+  const [cohortEnds, setCohortEnds] = useState(() => defaultOffsetDateTime(90));
   const [cohortMaxSeats, setCohortMaxSeats] = useState('');
   const [cohortFeatures, setCohortFeatures] = useState<string[]>(['ai_tutor', 'unlimited_mocks']);
   const [allowFreeSelfEnroll, setAllowFreeSelfEnroll] = useState(false);
@@ -72,17 +78,21 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [assignUseCustomFeatures, setAssignUseCustomFeatures] = useState(false);
   const [assignCustomFeatures, setAssignCustomFeatures] = useState<string[]>(['ai_tutor']);
 
+  const membersReqSeq = React.useRef(0);
+
   const loadMembers = useCallback(
     async (code: string) => {
-      if (!code) {
-        setMembers([]);
-        return;
-      }
+      const reqId = ++membersReqSeq.current;
+      setMembers([]);
+      if (!code) return;
       try {
         const res = await StaffPortalApi.listCohortMembers(token, code);
+        if (membersReqSeq.current !== reqId) return;
         setMembers(res.members);
-      } catch {
+      } catch (err) {
+        if (membersReqSeq.current !== reqId) return;
         setMembers([]);
+        setError(err instanceof Error ? err.message : `Unable to load members for ${code}.`);
       }
     },
     [token],
@@ -96,18 +106,22 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
       StaffPortalApi.listPlans(token),
       StaffPortalApi.listCohorts(token),
     ]);
+    const failures: string[] = [];
     if (bRes.status === 'fulfilled') setBatches(bRes.value.batches);
+    else failures.push('batches');
     if (pRes.status === 'fulfilled') setPlans(pRes.value.plans);
+    else failures.push('plans');
     if (cRes.status === 'fulfilled') {
       setCohorts(cRes.value.cohorts);
       setSelectedCohort((prev) => {
         const target = prev && cRes.value.cohorts.some((c) => c.code === prev) ? prev : cRes.value.cohorts[0]?.code ?? '';
         if (target) void loadMembers(target);
+        else setMembers([]);
         return target;
       });
-    }
-    if (bRes.status === 'rejected' && pRes.status === 'rejected' && cRes.status === 'rejected') {
-      setError('Unable to load batches, plans, and cohorts.');
+    } else failures.push('cohorts');
+    if (failures.length) {
+      setError(`Unable to load ${failures.join(', ')}.`);
     }
     setLoading(false);
   }, [token, loadMembers]);
@@ -160,7 +174,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
         registrationOpensAt: planOpens ? new Date(planOpens).toISOString() : null,
         registrationClosesAt: planCloses ? new Date(planCloses).toISOString() : null,
         benefitNotes: planBenefitNotes.trim() || null,
-        isActive: true,
+        isActive: planIsActive,
       });
       setNotice(`Saved plan ${code}.`);
       await loadAll();
@@ -258,14 +272,14 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     }
   };
 
-  const handleRevoke = async (userId: string) => {
-    if (!selectedCohort) return;
+  const handleRevoke = async (cohortCode: string, userId: string) => {
+    if (!cohortCode) return;
     setBusy(true);
     setError(null);
     try {
-      await StaffPortalApi.revokeCohortMember(token, selectedCohort, userId);
+      await StaffPortalApi.revokeCohortMember(token, cohortCode, userId);
       setNotice(`Revoked cohort benefits for ${userId.slice(0, 8)}…`);
-      await loadMembers(selectedCohort);
+      await loadMembers(cohortCode);
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to revoke member.');
@@ -391,12 +405,13 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
                     setPlanCode(p.code);
                     setPlanName(p.name);
                     setPlanBatch(p.batch_code || '');
-                    setPlanPriceBdt(String(Math.round(Number(p.price_paisa) / 100)));
+                    setPlanPriceBdt(String(Number(p.price_paisa) / 100));
                     setPlanPeriodDays(String(p.period_days));
                     setPlanFeatures(p.features);
                     setPlanOpens(toLocalDateTime(p.registration_opens_at));
                     setPlanCloses(toLocalDateTime(p.registration_closes_at));
                     setPlanBenefitNotes(p.benefit_notes || '');
+                    setPlanIsActive(p.is_active !== false);
                   }}
                   className="shrink-0 rounded-lg border border-[#E2DED8] bg-white px-2.5 py-1 text-[11px] font-bold text-[#542747]"
                 >
@@ -425,6 +440,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
             <div className="grid grid-cols-3 gap-2">
               <input
                 type="number"
+                step="0.01"
                 min={0}
                 value={planPriceBdt}
                 onChange={(e) => setPlanPriceBdt(e.target.value)}
@@ -489,6 +505,14 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
                 );
               })}
             </div>
+            <label className="flex items-center gap-2 text-xs text-[#1A1715]">
+              <input
+                type="checkbox"
+                checked={planIsActive}
+                onChange={(e) => setPlanIsActive(e.target.checked)}
+              />
+              Plan active for learners
+            </label>
             <button
               type="submit"
               disabled={busy}
@@ -770,7 +794,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleRevoke(m.user_id)}
+                    onClick={() => void handleRevoke(m.cohort_code || selectedCohort, m.user_id)}
                     className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700"
                   >
                     Revoke
