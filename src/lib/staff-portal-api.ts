@@ -1,0 +1,386 @@
+export type StaffModulePermission =
+  | 'questions'
+  | 'blueprints'
+  | 'exams'
+  | 'stats'
+  | 'classrooms'
+  | 'learners'
+  | 'support'
+  | 'billing'
+  | 'audit'
+  | 'staff_admin';
+
+export type StaffWorkspaceTab = 'classes' | 'setter' | 'blueprints' | 'exams' | 'stats';
+
+export interface StaffAccessProfile {
+  userId: string;
+  isStaff: boolean;
+  role: string | null;
+  isActive: boolean;
+  email: string | null;
+  displayName: string | null;
+  permissions: StaffModulePermission[];
+  customPermissions: StaffModulePermission[] | null;
+  hasCustomPermissions: boolean;
+}
+
+export interface QuestionTypeSpec {
+  type: string;
+  count: number;
+  marks?: number;
+  notes?: string;
+}
+
+export interface AdmissionCycleItem {
+  id?: string;
+  label: string;
+  semester?: string | null;
+  applicationsOpen?: string | null;
+  applicationsClose?: string | null;
+  examDate?: string | null;
+  applicationFeePaisa?: number | null;
+  sourceUrl: string;
+  requirements?: Record<string, unknown> | null;
+  questionTypes?: QuestionTypeSpec[] | null;
+}
+
+export interface CatalogUnitItem {
+  id: number;
+  code: string;
+  name: string;
+  examFormat: string;
+  examDate: string | null;
+  examDateSource: string | null;
+  isActive: boolean;
+}
+
+export interface CatalogInstitutionItem {
+  id: number;
+  code: string;
+  name: string;
+  kind: 'public_general' | 'engineering' | 'medical' | 'private_university' | 'science_tech';
+  website: string | null;
+  admission_url: string | null;
+  campus: string | null;
+  is_active: boolean;
+  units: CatalogUnitItem[];
+  cycles: AdmissionCycleItem[];
+}
+
+export interface BlueprintSectionItem {
+  subjectCode: string;
+  count: number;
+}
+
+export interface BlueprintItem {
+  code: string;
+  name: string;
+  description: string | null;
+  semester: string | null;
+  requirements: Record<string, unknown> | null;
+  question_types: QuestionTypeSpec[] | null;
+  unit_id: number | null;
+  institution_code: string | null;
+  unit_code: string | null;
+  is_active: boolean;
+  sections: BlueprintSectionItem[];
+  approved_by_subject?: Record<string, number>;
+}
+
+export interface ExamCategoryItem {
+  slug: string;
+  name: string;
+  placement: string;
+  is_ranked: boolean;
+  max_attempts: number;
+}
+
+export interface ManagementExamItem {
+  id: string;
+  slug: string;
+  title: string;
+  category_slug: string;
+  institution_code: string | null;
+  unit_code: string | null;
+  blueprint_code: string | null;
+  status: 'draft' | 'scheduled' | 'live' | 'closed' | 'cancelled';
+  opens_at: string;
+  closes_at: string;
+  duration_sec: number;
+  marks_per_correct: number;
+  negative_mark: number;
+  is_public: boolean;
+  item_count?: number;
+}
+
+export interface PlatformStatsSummary {
+  learners: number;
+  guests: number;
+  new_7d: number;
+  suspended: number;
+  onboarded: number;
+  open_support: number;
+}
+
+export interface ContentStatsSummary {
+  total_questions: number;
+  live_questions: number;
+  in_review: number;
+  active_exams: number;
+  draft_exams: number;
+  subjects: Array<{ code: string; name: string; live: number; total: number }>;
+  recentExams: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    category_slug: string;
+    status: string;
+    opens_at: string;
+    closes_at: string;
+  }>;
+}
+
+export interface TopicCoverageItem {
+  subject_code: string;
+  subject_name: string;
+  chapter_code: string;
+  chapter_name: string;
+  topic_id: number;
+  topic_code: string;
+  topic_name: string;
+  approved: number;
+  in_review: number;
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+export interface TopicCoverageResponse {
+  topics: TopicCoverageItem[];
+  emptyTopics: number;
+}
+
+export interface TargetSummaryItem {
+  institution_code: string;
+  institution_kind: string;
+  learners: number;
+  first_choice: number;
+}
+
+export const STAFF_TAB_DEFINITIONS: Array<{
+  id: StaffWorkspaceTab;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'classes', label: 'Classes & Assignments', subtitle: 'Batches, join codes & topic assignments' },
+  { id: 'setter', label: 'Question Setter Studio', subtitle: 'Author bilingual MCQs & bank items' },
+  { id: 'blueprints', label: 'University Blueprints', subtitle: 'Upcoming dates, semesters, requirements & types' },
+  { id: 'exams', label: 'Exam Scheduler & Topics', subtitle: 'Curate topics, build & publish exams' },
+  { id: 'stats', label: 'Platform Stats', subtitle: 'Learner reach, bank coverage & demand' },
+];
+
+const OFFICIAL_EDU_URL = /^https:\/\/([A-Za-z0-9-]+\.)+(edu|edu\.bd|ac\.bd)(:[0-9]+)?(\/|$)/i;
+
+export function validateUniversityCycleSourceUrl(url: string): boolean {
+  return OFFICIAL_EDU_URL.test(url.trim());
+}
+
+export function resolveStaffTabs(input: {
+  isApprovedTeacher: boolean;
+  staffAccess: Pick<StaffAccessProfile, 'isStaff' | 'isActive' | 'role' | 'permissions'> | null;
+  legacySetterRole?: string | null;
+}): StaffWorkspaceTab[] {
+  const { isApprovedTeacher, staffAccess, legacySetterRole } = input;
+  const activeStaff = Boolean(staffAccess?.isStaff && staffAccess.isActive !== false);
+  const perms = new Set<StaffModulePermission>(activeStaff ? staffAccess?.permissions ?? [] : []);
+  const tabs: StaffWorkspaceTab[] = [];
+
+  if (isApprovedTeacher || perms.has('classrooms')) {
+    tabs.push('classes');
+  }
+  if (perms.has('questions') || (!activeStaff && Boolean(legacySetterRole))) {
+    tabs.push('setter');
+  }
+  if (perms.has('blueprints')) {
+    tabs.push('blueprints');
+  }
+  if (perms.has('exams')) {
+    tabs.push('exams');
+  }
+  if (perms.has('stats')) {
+    tabs.push('stats');
+  }
+
+  return tabs;
+}
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
+
+async function portalReq<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
+  if (init?.body) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || err.error || `Request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const StaffPortalApi = {
+  getMyStaffAccess: async (token: string): Promise<StaffAccessProfile | null> => {
+    try {
+      return await portalReq<StaffAccessProfile>(token, '/api/v2/staff/me');
+    } catch {
+      return null;
+    }
+  },
+
+  listCatalogInstitutions: (token: string) =>
+    portalReq<{ institutions: CatalogInstitutionItem[] }>(token, '/api/v2/management/catalog/institutions'),
+
+  upsertCatalogInstitution: (
+    token: string,
+    code: string,
+    payload: {
+      name: string;
+      kind: CatalogInstitutionItem['kind'];
+      website?: string;
+      admissionUrl?: string;
+      campus?: string;
+      isActive?: boolean;
+    },
+  ) =>
+    portalReq<{ code: string }>(token, `/api/v2/management/catalog/institutions/${encodeURIComponent(code.toUpperCase())}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  upsertCatalogUnit: (
+    token: string,
+    institutionCode: string,
+    unitCode: string,
+    payload: {
+      name: string;
+      examFormat?: string;
+      examDate?: string;
+      examDateSource?: string;
+      isActive?: boolean;
+    },
+  ) =>
+    portalReq<{ unitCode: string }>(
+      token,
+      `/api/v2/management/catalog/institutions/${encodeURIComponent(institutionCode.toUpperCase())}/units/${encodeURIComponent(unitCode)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  upsertCatalogCycle: (
+    token: string,
+    institutionCode: string,
+    payload: {
+      label: string;
+      semester?: string;
+      applicationsOpen?: string;
+      applicationsClose?: string;
+      examDate?: string;
+      applicationFeePaisa?: number;
+      sourceUrl: string;
+      requirements: Record<string, unknown>;
+      questionTypes: QuestionTypeSpec[];
+    },
+  ) =>
+    portalReq<{ id: string }>(
+      token,
+      `/api/v2/management/catalog/institutions/${encodeURIComponent(institutionCode.toUpperCase())}/cycles`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  deleteCatalogCycle: (token: string, institutionCode: string, label: string) =>
+    portalReq<{ deleted: boolean }>(
+      token,
+      `/api/v2/management/catalog/institutions/${encodeURIComponent(institutionCode.toUpperCase())}/cycles/${encodeURIComponent(label)}`,
+      { method: 'DELETE' },
+    ),
+
+  listBlueprints: (token: string) =>
+    portalReq<{ items: BlueprintItem[] }>(token, '/api/v2/management/blueprints'),
+
+  upsertBlueprint: (
+    token: string,
+    code: string,
+    payload: {
+      name: string;
+      institutionCode?: string;
+      unitCode?: string;
+      description?: string;
+      semester?: string;
+      requirements: Record<string, unknown>;
+      questionTypes: QuestionTypeSpec[];
+      sections: BlueprintSectionItem[];
+      isActive?: boolean;
+    },
+  ) =>
+    portalReq<{ code: string; semester: string | null }>(token, `/api/v2/management/blueprints/${encodeURIComponent(code)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  listExamCategories: (token: string) =>
+    portalReq<{ categories: ExamCategoryItem[] }>(token, '/api/v2/management/exam-categories'),
+
+  listManagementExams: (token: string, limit = 40) =>
+    portalReq<{ exams: ManagementExamItem[] }>(token, `/api/v2/management/exams?limit=${limit}`),
+
+  createManagementExam: (
+    token: string,
+    payload: {
+      slug: string;
+      title: string;
+      categorySlug: string;
+      institutionCode?: string;
+      unitCode?: string;
+      blueprintCode?: string;
+      topicIds?: number[];
+      questionCount?: number;
+      opensAt: string;
+      closesAt: string;
+      durationSec: number;
+      marksPerCorrect?: number;
+      negativeMark?: number;
+      shuffleOptions?: boolean;
+      isPublic?: boolean;
+    },
+  ) =>
+    portalReq<{ id: string }>(token, '/api/v2/management/exams', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  publishManagementExam: (token: string, id: string) =>
+    portalReq<{ published: boolean; items: number }>(token, `/api/v2/management/exams/${encodeURIComponent(id)}/publish`, {
+      method: 'POST',
+      body: '{}',
+    }),
+
+  getManagementStats: (token: string) => portalReq<PlatformStatsSummary>(token, '/api/v2/management/stats'),
+
+  getContentStats: (token: string) => portalReq<ContentStatsSummary>(token, '/api/v2/management/content-stats'),
+
+  getTopicCoverage: (token: string) => portalReq<TopicCoverageResponse>(token, '/api/v2/management/coverage'),
+
+  getTargetsSummary: (token: string) =>
+    portalReq<{ items?: TargetSummaryItem[]; summary?: TargetSummaryItem[] }>(token, '/api/v2/management/targets/summary'),
+};
