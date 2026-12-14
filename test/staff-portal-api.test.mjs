@@ -46,6 +46,21 @@ test('resolveStaffTabs maps admin-granted module permissions dynamically', () =>
     ['stats'],
   );
 
+  // Staff with billing + blueprints permissions gets both tabs cleanly
+  assert.deepEqual(
+    resolveStaffTabs({
+      isApprovedTeacher: false,
+      staffAccess: {
+        isStaff: true,
+        isActive: true,
+        role: 'support',
+        permissions: ['blueprints', 'billing'],
+      },
+      legacySetterRole: null,
+    }),
+    ['blueprints', 'cohorts'],
+  );
+
   // Inactive staff falls back to teacher status only
   assert.deepEqual(
     resolveStaffTabs({

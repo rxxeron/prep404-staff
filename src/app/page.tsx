@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { CohortsPlansTab } from '../components/cohorts-plans-tab';
 import { ExamSchedulerTab } from '../components/exam-scheduler-tab';
 import { PlatformStatsTab } from '../components/platform-stats-tab';
 import { QuestionSetterTab } from '../components/question-setter-tab';
@@ -205,6 +206,7 @@ export default function StaffHomePage() {
         {currentTab === 'setter' && <QuestionSetterTab token={token} />}
         {currentTab === 'blueprints' && <UniversityBlueprintsTab token={token} />}
         {currentTab === 'exams' && <ExamSchedulerTab token={token} />}
+        {currentTab === 'cohorts' && <CohortsPlansTab token={token} />}
         {currentTab === 'stats' && <PlatformStatsTab token={token} />}
       </main>
     </div>
