@@ -68,15 +68,15 @@ export default function StaffHomePage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B1120] text-slate-300">
-        <div className="text-sm">Loading Prep404 Staff Portal…</div>
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] text-[#5C5650]">
+        <div className="text-sm font-medium">Loading Prep404 Staff Portal…</div>
       </main>
     );
   }
 
   if (error && !token) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0B1120] p-4 text-rose-200">
+      <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] p-4 text-rose-700">
         <p role="alert">{error}</p>
       </main>
     );
@@ -99,51 +99,60 @@ export default function StaffHomePage() {
     );
   }
 
+  const displayTitle = teacherRecord?.display_name || email;
+  const initials = displayTitle.slice(0, 2).toUpperCase();
+
   return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100">
-      <header className="border-b border-white/10 bg-[#111827]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-[#FF7A36] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Staff Portal</span>
-              <span className="text-xs text-slate-400">staff.prep404.app</span>
+    <div className="flex min-h-screen flex-col bg-[#F8F5F2] text-[#1A1715] lg:flex-row">
+      <aside className="flex w-full shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:w-60">
+        <div className="space-y-6">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF7A36] font-display text-base font-extrabold text-white">4</span>
+            <div className="min-w-0">
+              <div className="font-display text-sm font-bold text-white">Prep404 Staff</div>
+              <div className="truncate text-[11px] text-[#C4B5C0]">staff.prep404.app</div>
             </div>
-            <h1 className="mt-1 font-display text-xl font-extrabold text-white">
-              {teacherRecord?.display_name || email}
-            </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <nav aria-label="Staff workspace" className="flex flex-wrap gap-1.5 lg:flex-col">
             {isTeacher && (
               <button
                 type="button"
                 onClick={() => setActiveTab('classes')}
-                className={`min-h-10 rounded-xl px-4 text-xs font-bold ${activeTab === 'classes' ? 'bg-[#FF7A36] text-white' : 'border border-white/10 bg-[#1F2937] text-slate-300'}`}
+                className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition ${activeTab === 'classes' ? 'bg-[#FF7A36] font-bold text-white' : 'text-[#E5DCE2] hover:bg-white/10'}`}
               >
-                Classes &amp; Assignments
+                <span>Classes &amp; Assignments</span>
               </button>
             )}
             {canAuthor && (
               <button
                 type="button"
                 onClick={() => setActiveTab('setter')}
-                className={`min-h-10 rounded-xl px-4 text-xs font-bold ${activeTab === 'setter' ? 'bg-[#FF7A36] text-white' : 'border border-white/10 bg-[#1F2937] text-slate-300'}`}
+                className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-semibold transition ${activeTab === 'setter' ? 'bg-[#FF7A36] font-bold text-white' : 'text-[#E5DCE2] hover:bg-white/10'}`}
               >
-                Question Setter Studio
+                <span>Question Setter Studio</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              className="min-h-10 rounded-xl border border-white/15 px-3 text-xs font-semibold text-slate-300 hover:bg-white/5"
-            >
-              Sign out
-            </button>
-          </div>
+          </nav>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6">
+        <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
+          <div className="flex items-center gap-2.5 rounded-xl bg-[#3E1D34] p-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF7A36] text-xs font-bold text-white">{initials}</span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-white">{displayTitle}</div>
+              <div className="truncate text-[10px] text-[#C4B5C0]">
+                {isTeacher && canAuthor ? 'Teacher · Question Setter' : isTeacher ? 'Approved Teacher' : 'Question Setter'}
+              </div>
+            </div>
+          </div>
+          <button type="button" onClick={() => void handleSignOut()} className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10">
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 px-5 py-6 lg:px-8">
         {activeTab === 'classes' && isTeacher ? (
           <TeacherClassesTab token={token} />
         ) : canAuthor ? (

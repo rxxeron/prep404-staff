@@ -150,46 +150,72 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
   };
 
   const allTopics = chapters.flatMap((c) => c.topics.map((t) => ({ ...t, chapter: c.name })));
+  const totalStudents = classes.reduce((acc, c) => acc + Number(c.students || 0), 0);
+  const totalOpenAssignments = classes.reduce((acc, c) => acc + Number(c.open_assignments || 0), 0);
 
   return (
-    <div className="space-y-6">
-      {error && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">{error}</p>}
-      {notice && <p className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-200">{notice}</p>}
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Classes &amp; student roster</h1>
+          <p className="text-xs text-[#5C5650]">Create batches, share 8-char join codes, assign tests, and track student completion.</p>
+        </div>
+        <span className="rounded-xl border border-[#99F6E4] bg-[#EFFCF9] px-3.5 py-2 text-xs font-bold text-[#115E59]">
+          ● Teacher Workspace
+        </span>
+      </header>
+
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {[
+          ['Active classes', classes.filter((c) => !c.is_archived).length, 'Physics & Admission batches'],
+          ['Active students', totalStudents, 'Consent-shared members'],
+          ['Open assignments', totalOpenAssignments, 'Across active classes'],
+        ].map(([label, val, sub]) => (
+          <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
+            <dt className="text-xs text-[#7A736B]">{label}</dt>
+            <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{val}</dd>
+            <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
+          </div>
+        ))}
+      </dl>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">{error}</p>}
+      {notice && <p className="rounded-xl border border-[#99F6E4] bg-[#EFFCF9] px-4 py-2 text-xs font-semibold text-[#115E59]">{notice}</p>}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-5">
-          <form onSubmit={handleCreateClass} className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#1F2937] p-5">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-white">Create a New Class</h2>
-            <input required minLength={2} maxLength={80} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="e.g. HSC-26 Physics Evening Batch" className="h-10 w-full rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
+          <form onSubmit={handleCreateClass} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-5">
+            <h2 className="font-display text-sm font-bold text-[#1A1715]">Create a new class</h2>
+            <input required minLength={2} maxLength={80} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="e.g. HSC-26 Physics Evening Batch" className="h-10 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
             <div className="grid grid-cols-2 gap-2">
-              <input maxLength={60} value={classSubject} onChange={(e) => setClassSubject(e.target.value)} placeholder="Subject (optional)" className="h-10 rounded-xl border border-white/10 bg-[#111827] px-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
-              <select value={classTrack} onChange={(e) => setClassTrack(e.target.value)} className="h-10 rounded-xl border border-white/10 bg-[#111827] px-3 text-xs text-white outline-none focus:border-[#FF7A36]">
+              <input maxLength={60} value={classSubject} onChange={(e) => setClassSubject(e.target.value)} placeholder="Subject (optional)" className="h-10 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
+              <select value={classTrack} onChange={(e) => setClassTrack(e.target.value)} className="h-10 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs text-[#1A1715] outline-none focus:border-[#542747]">
                 {TEACHING_TRACKS.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
-            <button type="submit" disabled={busy} className="min-h-10 w-full rounded-xl bg-[#FF7A36] px-4 text-xs font-bold text-white hover:bg-[#e66c2d] disabled:opacity-50">
+            <button type="submit" disabled={busy} className="min-h-10 w-full rounded-xl bg-[#FF7A36] px-4 text-xs font-bold text-white hover:bg-[#E85D14] disabled:opacity-50">
               Create Class &amp; Generate Join Code
             </button>
           </form>
 
-          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1F2937]">
-            <header className="border-b border-white/[0.07] px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-300">
-              Your Classes ({classes.length})
+          <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
+            <header className="border-b border-[#E2DED8] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">
+              Your classes ({classes.length})
             </header>
-            <ul className="divide-y divide-white/[0.06]">
-              {classes.length === 0 && <li className="p-6 text-center text-xs text-slate-400">No classes yet.</li>}
+            <ul className="divide-y divide-[#E2DED8]">
+              {classes.length === 0 && <li className="p-6 text-center text-xs text-[#7A736B]">No classes yet.</li>}
               {classes.map((c) => (
                 <li key={c.id}>
                   <button
                     type="button"
                     onClick={() => setSelectedId(c.id)}
-                    className={`w-full space-y-1 p-4 text-left hover:bg-white/[0.04] ${selectedId === c.id ? 'bg-white/[0.08]' : ''}`}
+                    className={`w-full space-y-1 p-4 text-left transition ${selectedId === c.id ? 'bg-[#FFF4ED]' : 'hover:bg-[#F7F5F2]'}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-white">{c.name}</span>
-                      <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[11px] font-bold text-[#FF7A36]">{c.join_code}</span>
+                      <span className="font-bold text-[#1A1715]">{c.name}</span>
+                      <span className="rounded-md border border-[#FDBA74] bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#C2410C]">{c.join_code}</span>
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[11px] text-[#5C5650]">
                       {c.students} student{c.students === 1 ? '' : 's'} · {c.open_assignments} open assignment{c.open_assignments === 1 ? '' : 's'}
                       {c.is_archived ? ' · Archived' : ''}
                     </div>
@@ -200,16 +226,16 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
           </section>
         </div>
 
-        <section className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#1F2937] p-5">
+        <section className="space-y-5 rounded-2xl border border-[#E2DED8] bg-white p-5">
           {!detail ? (
-            <p className="py-12 text-center text-sm text-slate-400">Select a class to manage students, join codes, and assignments.</p>
+            <p className="py-12 text-center text-sm text-[#7A736B]">Select a class to manage students, join codes, and assignments.</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DED8] pb-4">
                 <div>
-                  <h2 className="text-lg font-extrabold text-white">{detail.class.name}</h2>
-                  <p className="text-xs text-slate-400">
-                    Share code <span className="font-mono font-bold text-[#FF7A36]">{detail.class.joinCode}</span> so students join on app.prep404.app
+                  <h2 className="font-display text-lg font-extrabold text-[#1A1715]">{detail.class.name}</h2>
+                  <p className="text-xs text-[#5C5650]">
+                    Share code <span className="rounded bg-[#FFF4ED] px-1.5 py-0.5 font-mono font-bold text-[#C2410C]">{detail.class.joinCode}</span> so students join on app.prep404.app
                   </p>
                 </div>
                 {!detail.class.isArchived && (
@@ -221,7 +247,7 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                         setNotice(`New join code: ${r.joinCode}`);
                         return Promise.all([loadDetail(detail.class.id), loadClasses()]);
                       })}
-                      className="min-h-9 rounded-lg border border-white/15 px-3 text-xs font-semibold text-slate-200 hover:bg-white/5"
+                      className="min-h-9 rounded-lg border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs font-semibold text-[#1A1715] hover:bg-[#EFECE8]"
                     >
                       New Code
                     </button>
@@ -229,7 +255,7 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                       type="button"
                       disabled={busy}
                       onClick={() => void StaffApi.archiveClass(token, detail.class.id).then(() => Promise.all([loadDetail(detail.class.id), loadClasses()]))}
-                      className="min-h-9 rounded-lg border border-rose-400/30 px-3 text-xs font-semibold text-rose-200 hover:bg-rose-500/10"
+                      className="min-h-9 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                     >
                       Archive
                     </button>
@@ -238,34 +264,34 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
               </div>
 
               {!detail.class.isArchived && (
-                <form onSubmit={handleCreateAssignment} className="space-y-3 rounded-xl border border-white/[0.07] bg-[#111827] p-4">
+                <form onSubmit={handleCreateAssignment} className="space-y-3 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">Assign Exam or Topic Practice</h3>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#1A1715]">Assign Exam or Topic Practice</h3>
                     <div className="flex gap-2 text-xs">
-                      <button type="button" onClick={() => setAssignKind('exam')} className={`rounded-lg px-2.5 py-1 font-semibold ${assignKind === 'exam' ? 'bg-[#FF7A36] text-white' : 'bg-white/5 text-slate-300'}`}>Exam</button>
-                      <button type="button" onClick={() => setAssignKind('topic_practice')} className={`rounded-lg px-2.5 py-1 font-semibold ${assignKind === 'topic_practice' ? 'bg-[#FF7A36] text-white' : 'bg-white/5 text-slate-300'}`}>Topic Drill</button>
+                      <button type="button" onClick={() => setAssignKind('exam')} className={`rounded-lg px-2.5 py-1 font-semibold ${assignKind === 'exam' ? 'bg-[#FF7A36] text-white' : 'border border-[#E2DED8] bg-white text-[#5C5650]'}`}>Exam</button>
+                      <button type="button" onClick={() => setAssignKind('topic_practice')} className={`rounded-lg px-2.5 py-1 font-semibold ${assignKind === 'topic_practice' ? 'bg-[#FF7A36] text-white' : 'border border-[#E2DED8] bg-white text-[#5C5650]'}`}>Topic Drill</button>
                     </div>
                   </div>
-                  <input required minLength={2} maxLength={120} value={assignTitle} onChange={(e) => setAssignTitle(e.target.value)} placeholder="Assignment title" className="h-10 w-full rounded-xl border border-white/10 bg-[#1F2937] px-3 text-sm text-white outline-none focus:border-[#FF7A36]" />
+                  <input required minLength={2} maxLength={120} value={assignTitle} onChange={(e) => setAssignTitle(e.target.value)} placeholder="Assignment title" className="h-10 w-full rounded-xl border border-[#E2DED8] bg-white px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
                   {assignKind === 'exam' ? (
-                    <select value={assignExamId} onChange={(e) => setAssignExamId(e.target.value)} className="h-10 w-full rounded-xl border border-white/10 bg-[#1F2937] px-3 text-xs text-white outline-none">
+                    <select value={assignExamId} onChange={(e) => setAssignExamId(e.target.value)} className="h-10 w-full rounded-xl border border-[#E2DED8] bg-white px-3 text-xs text-[#1A1715] outline-none">
                       {exams.length === 0 && <option value="">No upcoming published exams</option>}
                       {exams.map((ex) => <option key={ex.exam_id} value={ex.exam_id}>{ex.title}</option>)}
                     </select>
                   ) : (
                     <div className="grid gap-2 sm:grid-cols-3">
-                      <select value={selectedSubjectId} onChange={(e) => setSelectedSubjectId(Number(e.target.value))} className="h-10 rounded-xl border border-white/10 bg-[#1F2937] px-2 text-xs text-white">
+                      <select value={selectedSubjectId} onChange={(e) => setSelectedSubjectId(Number(e.target.value))} className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]">
                         {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
-                      <select value={selectedTopicId} onChange={(e) => setSelectedTopicId(Number(e.target.value))} className="h-10 rounded-xl border border-white/10 bg-[#1F2937] px-2 text-xs text-white">
+                      <select value={selectedTopicId} onChange={(e) => setSelectedTopicId(Number(e.target.value))} className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]">
                         {allTopics.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.approvedQuestions})</option>)}
                       </select>
-                      <input type="number" min={5} max={200} value={questionTarget} onChange={(e) => setQuestionTarget(Number(e.target.value))} className="h-10 rounded-xl border border-white/10 bg-[#1F2937] px-3 text-xs text-white" />
+                      <input type="number" min={5} max={200} value={questionTarget} onChange={(e) => setQuestionTarget(Number(e.target.value))} className="h-10 rounded-xl border border-[#E2DED8] bg-white px-3 text-xs text-[#1A1715]" />
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
-                    <input type="datetime-local" required={assignKind === 'topic_practice'} value={dueAtLocal} onChange={(e) => setDueAtLocal(e.target.value)} className="h-10 flex-1 rounded-xl border border-white/10 bg-[#1F2937] px-3 text-xs text-white" />
-                    <button type="submit" disabled={busy} className="min-h-10 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50">
+                    <input type="datetime-local" required={assignKind === 'topic_practice'} value={dueAtLocal} onChange={(e) => setDueAtLocal(e.target.value)} className="h-10 flex-1 rounded-xl border border-[#E2DED8] bg-white px-3 text-xs text-[#1A1715]" />
+                    <button type="submit" disabled={busy} className="min-h-10 rounded-xl bg-[#0F766E] px-4 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50">
                       Assign Work
                     </button>
                   </div>
@@ -273,21 +299,21 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
               )}
 
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Assignments ({detail.assignments.length})</h3>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#5C5650]">Assignments ({detail.assignments.length})</h3>
                 <ul className="space-y-2">
                   {detail.assignments.map((a) => (
-                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#111827] px-3.5 py-2.5 text-xs">
+                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3.5 py-2.5 text-xs">
                       <div>
-                        <span className="font-bold text-white">{a.title}</span>
-                        <span className="ml-2 text-slate-400">{a.kind === 'exam' ? 'Exam' : `${a.question_target} Q drill`} · {a.completed} completed</span>
-                        {a.cancelled_at && <span className="ml-2 text-rose-300">Cancelled</span>}
+                        <span className="font-bold text-[#1A1715]">{a.title}</span>
+                        <span className="ml-2 text-[#5C5650]">{a.kind === 'exam' ? 'Exam' : `${a.question_target} Q drill`} · {a.completed} completed</span>
+                        {a.cancelled_at && <span className="ml-2 text-rose-700">Cancelled</span>}
                       </div>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => void StaffApi.getAssignmentResults(token, a.id).then(setResultsModal)} className="rounded-lg border border-white/15 px-2.5 py-1 font-semibold text-slate-200 hover:bg-white/5">
+                        <button type="button" onClick={() => void StaffApi.getAssignmentResults(token, a.id).then(setResultsModal)} className="rounded-lg border border-[#E2DED8] bg-white px-2.5 py-1 font-semibold text-[#1A1715] hover:bg-[#FFF4ED]">
                           Results
                         </button>
                         {!a.cancelled_at && (
-                          <button type="button" onClick={() => void StaffApi.cancelAssignment(token, a.id).then(() => loadDetail(detail.class.id))} className="rounded-lg border border-rose-400/30 px-2.5 py-1 font-semibold text-rose-200 hover:bg-rose-500/10">
+                          <button type="button" onClick={() => void StaffApi.cancelAssignment(token, a.id).then(() => loadDetail(detail.class.id))} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100">
                             Cancel
                           </button>
                         )}
@@ -298,16 +324,16 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">Active Students ({detail.students.length})</h3>
-                <ul className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-[#111827]">
-                  {detail.students.length === 0 && <li className="p-4 text-center text-xs text-slate-400">No students have joined with code {detail.class.joinCode} yet.</li>}
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#5C5650]">Active Students ({detail.students.length})</h3>
+                <ul className="divide-y divide-[#E2DED8] rounded-xl border border-[#E2DED8] bg-[#F7F5F2]">
+                  {detail.students.length === 0 && <li className="p-4 text-center text-xs text-[#7A736B]">No students have joined with code {detail.class.joinCode} yet.</li>}
                   {detail.students.map((st) => (
                     <li key={st.user_id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
                       <div>
-                        <span className="font-semibold text-white">{st.display_name}</span>
-                        <span className="ml-2 text-slate-400">{st.completed} completed</span>
+                        <span className="font-semibold text-[#1A1715]">{st.display_name}</span>
+                        <span className="ml-2 rounded-full bg-[#EFFCF9] px-2 py-0.5 font-semibold text-[#115E59]">{st.completed} completed</span>
                       </div>
-                      <button type="button" onClick={() => void StaffApi.removeStudent(token, detail.class.id, st.user_id).then(() => Promise.all([loadDetail(detail.class.id), loadClasses()]))} className="text-rose-300 hover:underline">
+                      <button type="button" onClick={() => void StaffApi.removeStudent(token, detail.class.id, st.user_id).then(() => Promise.all([loadDetail(detail.class.id), loadClasses()]))} className="font-semibold text-rose-700 hover:underline">
                         Remove
                       </button>
                     </li>
@@ -320,17 +346,17 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
       </div>
 
       {resultsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-xl space-y-3 rounded-2xl border border-white/15 bg-[#1F2937] p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-xl space-y-3 rounded-[20px] border border-[#E2DED8] bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-white">{resultsModal.assignment.title}</h3>
-              <button type="button" onClick={() => setResultsModal(null)} className="rounded-lg border border-white/15 px-3 py-1 text-xs text-slate-200">Close</button>
+              <h3 className="font-display text-base font-extrabold text-[#1A1715]">{resultsModal.assignment.title}</h3>
+              <button type="button" onClick={() => setResultsModal(null)} className="rounded-lg border border-[#E2DED8] bg-[#F7F5F2] px-3 py-1 text-xs font-semibold text-[#1A1715]">Close</button>
             </div>
-            <ul className="max-h-80 divide-y divide-white/[0.07] overflow-y-auto text-xs">
+            <ul className="max-h-80 divide-y divide-[#E2DED8] overflow-y-auto text-xs">
               {resultsModal.results.map((r) => (
-                <li key={r.user_id} className="flex items-center justify-between py-2">
-                  <span className="font-semibold text-white">{r.display_name}</span>
-                  <span className="text-slate-300">
+                <li key={r.user_id} className="flex items-center justify-between py-2.5">
+                  <span className="font-semibold text-[#1A1715]">{r.display_name}</span>
+                  <span className={r.answered != null ? 'rounded-full bg-[#EFFCF9] px-2.5 py-0.5 font-bold text-[#115E59]' : 'text-[#7A736B]'}>
                     {r.answered != null ? `${r.correct ?? 0}/${r.answered} (${r.accuracy ?? 0}%)` : 'Not started'}
                   </span>
                 </li>
