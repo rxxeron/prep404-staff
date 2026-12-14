@@ -79,6 +79,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [assignCustomFeatures, setAssignCustomFeatures] = useState<string[]>(['ai_tutor']);
 
   const membersReqSeq = React.useRef(0);
+  const loadAllSeq = React.useRef(0);
 
   const loadMembers = useCallback(
     async (code: string) => {
@@ -99,6 +100,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   );
 
   const loadAll = useCallback(async () => {
+    const reqId = ++loadAllSeq.current;
     setLoading(true);
     setError(null);
     const [bRes, pRes, cRes] = await Promise.allSettled([
@@ -106,6 +108,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
       StaffPortalApi.listPlans(token),
       StaffPortalApi.listCohorts(token),
     ]);
+    if (loadAllSeq.current !== reqId) return;
     const failures: string[] = [];
     if (bRes.status === 'fulfilled') setBatches(bRes.value.batches);
     else failures.push('batches');
