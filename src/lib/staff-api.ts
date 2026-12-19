@@ -318,4 +318,21 @@ export const StaffApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  generateQuestionVariants: (
+    token: string,
+    payload: {
+      seedStem: string;
+      seedOptions?: string[];
+      subjectName?: string;
+      difficulty?: 'easy' | 'medium' | 'hard';
+      count?: number;
+      language?: 'bn' | 'en' | 'mixed';
+    },
+  ) =>
+    reqJson<{ variants: Array<{ stem: string; explanation: string; options: Array<{ body: string; isCorrect: boolean }> }>; model?: string }>(
+      token,
+      '/api/v2/management/ai/generate-variants',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
 };

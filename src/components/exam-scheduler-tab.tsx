@@ -9,6 +9,7 @@ import {
   type ManagementExamItem,
   type TopicCoverageItem,
 } from '../lib/staff-portal-api';
+import { RecurringSchedulesPanel } from './recurring-schedules-panel';
 
 interface ExamSchedulerTabProps {
   token: string;
@@ -25,6 +26,7 @@ function defaultWindowValues(): { opensAt: string; closesAt: string } {
 }
 
 export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => {
+  const [subView, setSubView] = useState<'builder' | 'recurring'>('builder');
   const [exams, setExams] = useState<ManagementExamItem[]>([]);
   const [categories, setCategories] = useState<ExamCategoryItem[]>([]);
   const [institutions, setInstitutions] = useState<CatalogInstitutionItem[]>([]);
@@ -221,15 +223,45 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
             Curate exact syllabus topics or select an approved university blueprint to schedule and publish live admission exams.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          disabled={loading}
-          className="min-h-10 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-bold text-[#1A1715] hover:bg-[#F7F5F2] disabled:opacity-50"
-        >
-          {loading ? 'Loading…' : 'Refresh Exams'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubView('builder')}
+            className={`min-h-11 rounded-xl px-4 text-xs font-bold ${
+              subView === 'builder' ? 'bg-[#542747] text-white' : 'border border-[#E2DED8] bg-white text-[#1A1715] hover:bg-[#F7F5F2]'
+            }`}
+          >
+            One-off Exam Builder
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView('recurring')}
+            className={`min-h-11 rounded-xl px-4 text-xs font-bold ${
+              subView === 'recurring' ? 'bg-[#FF7A36] text-white' : 'border border-[#E2DED8] bg-white text-[#1A1715] hover:bg-[#F7F5F2]'
+            }`}
+          >
+            Recurring Schedules &amp; Calendar
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            disabled={loading}
+            className="min-h-11 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-bold text-[#1A1715] hover:bg-[#F7F5F2] disabled:opacity-50"
+          >
+            {loading ? 'Loading…' : 'Refresh Exams'}
+          </button>
+        </div>
       </header>
+
+      {subView === 'recurring' ? (
+        <RecurringSchedulesPanel
+          token={token}
+          categories={categories}
+          blueprints={blueprints}
+          institutions={institutions}
+        />
+      ) : (
+        <>
 
       {error && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700">
@@ -581,6 +613,8 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
           </ul>
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 };

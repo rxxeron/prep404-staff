@@ -563,4 +563,45 @@ export const StaffPortalApi = {
       `/api/v2/management/billing/cohorts/${encodeURIComponent(cohortCode)}/members/${encodeURIComponent(userId)}/revoke`,
       { method: 'POST', body: '{}' },
     ),
+
+  listExamSchedules: (token: string) =>
+    portalReq<{ schedules: any[] }>(token, '/api/v2/management/exam-schedules'),
+
+  createExamSchedule: (
+    token: string,
+    payload: {
+      categorySlug: string;
+      institutionCode?: string | null;
+      titleTemplate: string;
+      cadence: 'daily' | 'weekly';
+      daysOfWeek?: number[] | null;
+      windowStart: string;
+      windowEnd: string;
+      durationMin: number;
+      blueprintCode: string;
+      generateDaysAhead?: number;
+      isActive?: boolean;
+    },
+  ) =>
+    portalReq<{ id: string }>(token, '/api/v2/management/exam-schedules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  pauseExamSchedule: (token: string, id: string, paused: boolean) =>
+    portalReq<{ id: string; isActive: boolean }>(
+      token,
+      `/api/v2/management/exam-schedules/${encodeURIComponent(id)}/pause`,
+      { method: 'POST', body: JSON.stringify({ paused }) },
+    ),
+
+  generateFromSchedule: (token: string, id: string) =>
+    portalReq<{ created: any[]; skipped: any[] }>(
+      token,
+      `/api/v2/management/exam-schedules/${encodeURIComponent(id)}/generate`,
+      { method: 'POST', body: '{}' },
+    ),
+
+  getExamCalendar: (token: string) =>
+    portalReq<{ from: string; to: string; exams: any[] }>(token, '/api/v2/management/exam-calendar'),
 };

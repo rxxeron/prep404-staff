@@ -29,7 +29,7 @@ export const StaffAiCopilotPanel: React.FC<StaffAiCopilotPanelProps> = ({
   onLoadDraft,
 }) => {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'blueprint' | 'crosscheck'>('blueprint');
+  const [mode, setMode] = useState<'blueprint' | 'variants' | 'crosscheck'>('blueprint');
 
   const [blueprints, setBlueprints] = useState<AiUniversityBlueprint[]>([]);
   const [universityCode, setUniversityCode] = useState('BUET');
@@ -44,6 +44,11 @@ export const StaffAiCopilotPanel: React.FC<StaffAiCopilotPanelProps> = ({
   const [qaBusy, setQaBusy] = useState(false);
   const [qaResult, setQaResult] = useState<AiCrossCheckResponse | null>(null);
   const [qaError, setQaError] = useState<string | null>(null);
+
+  const [varCount, setVarCount] = useState(3);
+  const [varBusy, setVarBusy] = useState(false);
+  const [varResults, setVarResults] = useState<Array<{ stem: string; explanation: string; options: Array<{ body: string; isCorrect: boolean }> }>>([]);
+  const [varError, setVarError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || blueprints.length > 0) return;
@@ -105,6 +110,30 @@ export const StaffAiCopilotPanel: React.FC<StaffAiCopilotPanelProps> = ({
     }
   };
 
+  const handleGenerateVariants = async () => {
+    setVarError(null);
+    if (currentStem.trim().length < 5) {
+      setVarError('Type a seed question stem in the setter form first, then generate variants.');
+      return;
+    }
+    setVarBusy(true);
+    try {
+      const res = await StaffApi.generateQuestionVariants(token, {
+        seedStem: currentStem.trim(),
+        seedOptions: currentOptions.filter((o) => o.trim().length > 0),
+        subjectName: currentSubjectName,
+        difficulty,
+        count: varCount,
+        language,
+      });
+      setVarResults(res.variants || []);
+    } catch (err) {
+      setVarError(err instanceof Error ? err.message : 'Unable to generate question variants.');
+    } finally {
+      setVarBusy(false);
+    }
+  };
+
   const statusTone =
     qaResult?.status === 'pass'
       ? 'border-[#99F6E4] bg-[#EFFCF9] text-[#115E59]'
@@ -151,6 +180,17 @@ export const StaffAiCopilotPanel: React.FC<StaffAiCopilotPanelProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setMode('variants')}
+              className={`min-h-10 rounded-xl px-4 text-xs font-bold transition ${
+                mode === 'variants'
+                  ? 'bg-[#FF7A36] text-white'
+                  : 'border border-[#E2DED8] bg-[#F7F5F2] text-[#5C5650] hover:text-[#1A1715]'
+              }`}
+            >
+              Question Variants (from seed)
+            </button>
+            <button
+              type="button"
               onClick={() => setMode('crosscheck')}
               className={`min-h-10 rounded-xl px-4 text-xs font-bold transition ${
                 mode === 'crosscheck'
@@ -162,7 +202,70 @@ export const StaffAiCopilotPanel: React.FC<StaffAiCopilotPanelProps> = ({
             </button>
           </div>
 
-          {mode === 'blueprint' ? (
+          {mode === 'variants' ? (
+            <div className="space-y-3">
+              <p className="text-xs text-[#5C5650]">
+                Generate 1–5 fresh isomorphic variants modelled on the question currently typed in your Setter Form (different numbers/context, same concept).
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#5C5650]">
+                  <span>Variants:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={varCount}
+                    onChange={(e) => setVarCount(Math.max(1, Math.min(5, Number(e.target.value) || 3)))}
+                    className="h-10 w-16 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-2.5 text-xs text-[#1A1715]"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={varBusy}
+                  onClick={() => void handleGenerateVariants()}
+                  className="min-h-10 rounded-xl bg-[#FF7A36] px-4 text-xs font-bold text-white hover:bg-[#E85D14] disabled:opacity-50"
+                >
+                  {varBusy ? 'Generating variants…' : '✨ Generate Variants from Form'}
+                </button>
+              </div>
+              {varError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {varError}
+                </p>
+              )}
+              {varResults.length > 0 && (
+                <ul className="space-y-2.5">
+                  {varResults.map((v, idx) => (
+                    <li key={idx} className="rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-3.5 text-xs">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#542747]">Variant #{idx + 1}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onLoadDraft({
+                              id: `variant-${idx}`,
+                              universityCode: 'VARIANT',
+                              subject: currentSubjectName || 'General',
+                              topic: null,
+                              marksPerQuestion: 1,
+                              negativeMark: 0.25,
+                              stem: v.stem,
+                              explanation: v.explanation,
+                              options: v.options,
+                            })
+                          }
+                          className="min-h-9 rounded-lg bg-[#FF7A36] px-3 text-[11px] font-bold text-white hover:bg-[#E85D14]"
+                        >
+                          Load into Setter Form →
+                        </button>
+                      </div>
+                      <p className="whitespace-pre-wrap font-medium text-[#1A1715]">{v.stem}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : mode === 'blueprint' ? (
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-4">
                 <label className="block text-xs font-semibold text-[#5C5650]">
