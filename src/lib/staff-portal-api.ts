@@ -265,6 +265,9 @@ export function resolveStaffTabs(input: {
 }): StaffWorkspaceTab[] {
   const { isApprovedTeacher, staffAccess, legacySetterRole } = input;
   const activeStaff = Boolean(staffAccess?.isStaff && staffAccess.isActive !== false);
+  if ((activeStaff && staffAccess?.role === 'super_admin') || legacySetterRole === 'super_admin') {
+    return ['classes', 'setter', 'blueprints', 'exams', 'cohorts', 'stats'];
+  }
   const perms = new Set<StaffModulePermission>(activeStaff ? staffAccess?.permissions ?? [] : []);
   const tabs: StaffWorkspaceTab[] = [];
 
