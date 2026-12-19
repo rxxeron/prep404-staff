@@ -9,6 +9,7 @@ import { StaffLogin } from '../components/staff-login';
 import { TeacherApplication } from '../components/teacher-application';
 import { TeacherClassesTab } from '../components/teacher-classes-tab';
 import { UniversityBlueprintsTab } from '../components/university-blueprints-tab';
+import { ConsoleMobileTabBar } from '../components/console-ui';
 import { extractSetterRole, StaffApi, type EducatorRoleRecord } from '../lib/staff-api';
 import {
   resolveStaffTabs,
@@ -159,22 +160,43 @@ export default function StaffHomePage() {
       ? 'Approved Teacher'
       : 'Question Setter';
 
+  const currentTabDef = visibleTabs.find((t) => t.id === currentTab) ?? visibleTabs[0];
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F8F5F2] text-[#1A1715] lg:flex-row">
-      <aside className="flex w-full shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:w-64">
+      {/* Mobile Top Bar (<1024px) */}
+      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 border-b border-[#E2DED8] bg-[#2E1426] px-4 text-white lg:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FF7A36] text-xs font-extrabold text-white">P</span>
+          <div className="min-w-0">
+            <div className="truncate text-xs font-bold text-white">{currentTabDef?.label || 'Prep404 Staff'}</div>
+            <div className="truncate text-[10px] text-[#C4B5C0]">{displayTitle}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleSignOut()}
+          className="min-h-11 rounded-xl border border-white/15 px-3 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]"
+        >
+          Sign out
+        </button>
+      </header>
+
+      {/* Desktop 248px Deep-Plum Sidebar */}
+      <aside className="hidden shrink-0 flex-col justify-between bg-[#2E1426] p-5 text-white lg:flex lg:w-[248px]">
         <div className="space-y-6">
           <div className="space-y-1">
             <img src="/prep404_horizontal_light_text.png" alt="Prep404" className="h-9 w-auto object-contain" />
             <div className="truncate text-[11px] font-medium text-[#C4B5C0]">Staff &amp; Teacher Portal · staff.prep404.app</div>
           </div>
 
-          <nav aria-label="Staff workspace" className="flex flex-wrap gap-1.5 lg:flex-col">
+          <nav aria-label="Staff workspace" className="flex flex-col gap-1.5">
             {visibleTabs.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-start rounded-xl px-3 py-2.5 text-left transition ${
+                className={`flex flex-col items-start rounded-xl px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36] ${
                   currentTab === item.id ? 'bg-[#FF7A36] text-white' : 'text-[#E5DCE2] hover:bg-white/10'
                 }`}
               >
@@ -195,20 +217,33 @@ export default function StaffHomePage() {
               <div className="truncate text-[10px] capitalize text-[#C4B5C0]">{roleSubtitle}</div>
             </div>
           </div>
-          <button type="button" onClick={() => void handleSignOut()} className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10">
+          <button type="button" onClick={() => void handleSignOut()} className="min-h-11 w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]">
             Sign out
           </button>
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 px-5 py-6 lg:px-8">
-        {currentTab === 'classes' && <TeacherClassesTab token={token} />}
-        {currentTab === 'setter' && <QuestionSetterTab token={token} />}
-        {currentTab === 'blueprints' && <UniversityBlueprintsTab token={token} />}
-        {currentTab === 'exams' && <ExamSchedulerTab token={token} />}
-        {currentTab === 'cohorts' && <CohortsPlansTab token={token} />}
-        {currentTab === 'stats' && <PlatformStatsTab token={token} />}
+      <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
+        <div className="mx-auto max-w-[1280px]">
+          {currentTab === 'classes' && <TeacherClassesTab token={token} />}
+          {currentTab === 'setter' && <QuestionSetterTab token={token} />}
+          {currentTab === 'blueprints' && <UniversityBlueprintsTab token={token} />}
+          {currentTab === 'exams' && <ExamSchedulerTab token={token} />}
+          {currentTab === 'cohorts' && <CohortsPlansTab token={token} />}
+          {currentTab === 'stats' && <PlatformStatsTab token={token} />}
+        </div>
       </main>
+
+      <ConsoleMobileTabBar
+        activeId={currentTab}
+        items={visibleTabs.map((t) => ({
+          id: t.id,
+          label: t.label,
+          shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'blueprints' ? 'Uni' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
+          subtitle: t.subtitle,
+        }))}
+        onSelect={(id) => setActiveTab(id as StaffWorkspaceTab)}
+      />
     </div>
   );
 }
