@@ -108,6 +108,46 @@ export interface BankQuestionItem {
   options: Array<{ position: number; body: string; isCorrect: boolean }>;
 }
 
+export interface AiUniversityBlueprint {
+  code: string;
+  name: string;
+  negativeMark: number;
+  subjects: Array<{ subject: string; weightPercent: number; marksPerQuestion: number }>;
+}
+
+export interface AiGeneratedQuestion {
+  id: string;
+  universityCode: string;
+  subject: string;
+  topic: string | null;
+  marksPerQuestion: number;
+  negativeMark: number;
+  stem: string;
+  explanation: string;
+  options: Array<{ body: string; isCorrect: boolean }>;
+}
+
+export interface AiBlueprintGenerationResponse {
+  universityCode: string;
+  universityName: string;
+  negativeMark: number;
+  noRepeatWindowDays: number;
+  subjectAllocation: Array<{ subject: string; weightPercent: number; marksPerQuestion: number; count: number }>;
+  skippedRepeats: number;
+  questions: AiGeneratedQuestion[];
+}
+
+export interface AiCrossCheckResponse {
+  status: 'pass' | 'conflict' | 'flag';
+  agreement: boolean;
+  claimedCorrectIndex: number;
+  aiDerivedIndex: number | null;
+  confidence: number;
+  issues: string[];
+  suggestedFix: string;
+  model: string;
+}
+
 export const TEACHING_TRACKS = [
   'engineering',
   'medical',
@@ -243,6 +283,38 @@ export const StaffApi = {
     },
   ) =>
     reqJson<{ id: string; status: string }>(token, '/api/v2/management/questions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listAiBlueprints: () =>
+    reqJson<{ noRepeatWindowDays: number; blueprints: AiUniversityBlueprint[] }>(null, '/api/v2/ai/blueprints'),
+
+  generateBlueprintQuestions: (
+    token: string,
+    payload: {
+      universityCode: string;
+      totalQuestions: number;
+      difficulty: 'easy' | 'medium' | 'hard';
+      language: 'bn' | 'en' | 'mixed';
+    },
+  ) =>
+    reqJson<AiBlueprintGenerationResponse>(token, '/api/v2/management/ai/generate-blueprint-questions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  crosscheckQuestion: (
+    token: string,
+    payload: {
+      stem: string;
+      options: string[];
+      claimedCorrectIndex: number;
+      explanation?: string;
+      subjectName?: string;
+    },
+  ) =>
+    reqJson<AiCrossCheckResponse>(token, '/api/v2/management/ai/crosscheck-question', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
