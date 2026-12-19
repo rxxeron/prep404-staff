@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CohortsPlansTab } from '../components/cohorts-plans-tab';
 import { ExamSchedulerTab } from '../components/exam-scheduler-tab';
 import { PlatformStatsTab } from '../components/platform-stats-tab';
+import { QuestionSetsTab } from '../components/question-sets-tab';
 import { QuestionSetterTab } from '../components/question-setter-tab';
 import { StaffLogin } from '../components/staff-login';
 import { TeacherApplication } from '../components/teacher-application';
@@ -228,6 +229,7 @@ export default function StaffHomePage() {
           {currentTab === 'classes' && <TeacherClassesTab token={token} />}
           {currentTab === 'setter' && <QuestionSetterTab token={token} />}
           {currentTab === 'blueprints' && <UniversityBlueprintsTab token={token} />}
+          {currentTab === 'questionSets' && <QuestionSetsTab token={token} />}
           {currentTab === 'exams' && <ExamSchedulerTab token={token} />}
           {currentTab === 'cohorts' && <CohortsPlansTab token={token} />}
           {currentTab === 'stats' && <PlatformStatsTab token={token} />}
@@ -239,7 +241,7 @@ export default function StaffHomePage() {
         items={visibleTabs.map((t) => ({
           id: t.id,
           label: t.label,
-          shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'blueprints' ? 'Uni' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
+          shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'blueprints' ? 'Uni' : t.id === 'questionSets' ? 'Papers' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
           subtitle: t.subtitle,
         }))}
         onSelect={(id) => setActiveTab(id as StaffWorkspaceTab)}
