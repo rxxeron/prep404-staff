@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import katex from 'katex';
-import { formatBilingualStem, StaffApi, type BankQuestionItem, type ChapterItem, type SubjectItem } from '../lib/staff-api';
+import { formatBilingualStem, StaffApi, type AiGeneratedQuestion, type BankQuestionItem, type ChapterItem, type SubjectItem } from '../lib/staff-api';
+import { StaffAiCopilotPanel } from './staff-ai-copilot-panel';
 
 interface QuestionSetterTabProps {
   token: string;
@@ -103,6 +104,25 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
 
   const topics = chapters.flatMap((c) => c.topics.map((t) => ({ ...t, chapterName: c.name })));
   const previewStem = formatBilingualStem(stemBn, stemEn);
+  const selectedSubject = subjects.find((s) => s.id === Number(subjectId));
+
+  const handleLoadAiDraft = (q: AiGeneratedQuestion) => {
+    const hasBangla = /[\u0980-\u09FF]/.test(q.stem);
+    if (hasBangla) {
+      setStemBn(q.stem);
+      setStemEn('');
+    } else {
+      setStemEn(q.stem);
+      setStemBn('');
+    }
+    const nextOptions = [0, 1, 2, 3].map((idx) => q.options[idx]?.body ?? '');
+    const correctIndex = Math.max(0, q.options.findIndex((o) => o.isCorrect));
+    setOptions(nextOptions);
+    setCorrectIdx(correctIndex);
+    setExplanation(q.explanation || '');
+    setNotice(`Loaded AI draft (${q.universityCode} · ${q.subject}) into the setter form. Review & submit.`);
+    setError(null);
+  };
 
   return (
     <div className="space-y-5">
@@ -115,6 +135,16 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
           Editorial Review Workflow
         </span>
       </header>
+
+      <StaffAiCopilotPanel
+        token={token}
+        currentStem={previewStem}
+        currentOptions={options}
+        currentCorrectIdx={correctIdx}
+        currentExplanation={explanation}
+        currentSubjectName={selectedSubject?.name}
+        onLoadDraft={handleLoadAiDraft}
+      />
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-5">
