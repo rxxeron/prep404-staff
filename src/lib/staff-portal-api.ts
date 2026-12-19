@@ -10,7 +10,56 @@ export type StaffModulePermission =
   | 'audit'
   | 'staff_admin';
 
-export type StaffWorkspaceTab = 'classes' | 'setter' | 'blueprints' | 'exams' | 'cohorts' | 'stats';
+export type StaffWorkspaceTab = 'classes' | 'setter' | 'blueprints' | 'questionSets' | 'exams' | 'cohorts' | 'stats';
+
+export type QuestionSourceKind = 'model_test' | 'past_paper' | 'book' | 'original';
+export type PassageKind = 'cloze' | 'reading' | 'word_box' | 'data_table' | 'figure';
+
+export interface QuestionSetSectionInput {
+  code: string;
+  title: string;
+  subjectCode?: string | null;
+  questionIds: string[];
+}
+
+export interface QuestionSetSummary {
+  code: string;
+  title: string;
+  institution_code: string;
+  source_kind: QuestionSourceKind;
+  exam_year: number | null;
+  session: 'spring' | 'summer' | 'fall' | null;
+  edition: string | null;
+  blueprint_code: string | null;
+  status: 'draft' | 'ready' | 'retired';
+  sections: QuestionSetSectionInput[];
+  question_count: number;
+  approved_count: number;
+  updated_at: string;
+}
+
+export interface QuestionSetInput {
+  title: string;
+  institutionCode: string;
+  sourceKind: QuestionSourceKind;
+  examYear?: number | null;
+  session?: 'spring' | 'summer' | 'fall' | null;
+  edition?: string | null;
+  blueprintCode?: string | null;
+  status: 'draft' | 'ready' | 'retired';
+  sections: QuestionSetSectionInput[];
+}
+
+export interface PassageItem {
+  id: string;
+  kind: PassageKind;
+  title: string | null;
+  instructions: string | null;
+  body: string;
+  word_box: string[];
+  subject_code: string | null;
+  created_at: string;
+}
 
 export interface StaffAccessProfile {
   userId: string;
@@ -247,6 +296,7 @@ export const STAFF_TAB_DEFINITIONS: Array<{
   { id: 'classes', label: 'Classes & Assignments', subtitle: 'Batches, join codes & topic assignments' },
   { id: 'setter', label: 'Question Setter Studio', subtitle: 'Author bilingual MCQs & bank items' },
   { id: 'blueprints', label: 'University Blueprints', subtitle: 'Upcoming dates, semesters, requirements & types' },
+  { id: 'questionSets', label: 'Model Tests & Papers', subtitle: 'Past papers, printed model tests & passages' },
   { id: 'exams', label: 'Exam Scheduler & Topics', subtitle: 'Curate topics, build & publish exams' },
   { id: 'cohorts', label: 'Batches, Plans & Cohorts', subtitle: 'Registration windows & user benefit grants' },
   { id: 'stats', label: 'Platform Stats', subtitle: 'Learner reach, bank coverage & demand' },
@@ -266,7 +316,7 @@ export function resolveStaffTabs(input: {
   const { isApprovedTeacher, staffAccess, legacySetterRole } = input;
   const activeStaff = Boolean(staffAccess?.isStaff && staffAccess.isActive !== false);
   if ((activeStaff && staffAccess?.role === 'super_admin') || legacySetterRole === 'super_admin') {
-    return ['classes', 'setter', 'blueprints', 'exams', 'cohorts', 'stats'];
+    return ['classes', 'setter', 'blueprints', 'questionSets', 'exams', 'cohorts', 'stats'];
   }
   const perms = new Set<StaffModulePermission>(activeStaff ? staffAccess?.permissions ?? [] : []);
   const tabs: StaffWorkspaceTab[] = [];
@@ -279,6 +329,9 @@ export function resolveStaffTabs(input: {
   }
   if (perms.has('blueprints')) {
     tabs.push('blueprints');
+  }
+  if (perms.has('questions') || perms.has('exams') || (!activeStaff && Boolean(legacySetterRole))) {
+    tabs.push('questionSets');
   }
   if (perms.has('exams')) {
     tabs.push('exams');
@@ -604,4 +657,45 @@ export const StaffPortalApi = {
 
   getExamCalendar: (token: string) =>
     portalReq<{ from: string; to: string; exams: any[] }>(token, '/api/v2/management/exam-calendar'),
+
+  listQuestionSets: (token: string, params?: { institution?: string; sourceKind?: QuestionSourceKind; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.institution) qs.set('institution', params.institution);
+    if (params?.sourceKind) qs.set('sourceKind', params.sourceKind);
+    if (params?.status) qs.set('status', params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return portalReq<{ items: QuestionSetSummary[] }>(token, `/api/v2/management/question-sets${suffix}`);
+  },
+
+  saveQuestionSet: (token: string, code: string, payload: QuestionSetInput) =>
+    portalReq<{ code: string; questionCount: number }>(
+      token,
+      `/api/v2/management/question-sets/${encodeURIComponent(code)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+
+  createExamFromSet: (
+    token: string,
+    code: string,
+    payload: { slug: string; categorySlug: string; durationSec: number; title?: string },
+  ) =>
+    portalReq<{ id: string; itemCount: number }>(
+      token,
+      `/api/v2/management/question-sets/${encodeURIComponent(code)}/exams`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+
+  listPassages: (token: string, subjectCode?: string) => {
+    const suffix = subjectCode ? `?subjectCode=${encodeURIComponent(subjectCode)}` : '';
+    return portalReq<{ items: PassageItem[] }>(token, `/api/v2/management/passages${suffix}`);
+  },
+
+  createPassage: (
+    token: string,
+    payload: { kind: PassageKind; title?: string; instructions?: string; body: string; wordBox?: string[]; subjectCode?: string },
+  ) =>
+    portalReq<{ id: string }>(token, '/api/v2/management/passages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
