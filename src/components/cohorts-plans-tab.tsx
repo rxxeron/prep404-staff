@@ -794,7 +794,9 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
 
           <div className="max-h-52 divide-y divide-[#E2DED8] overflow-y-auto border-t border-[#E2DED8] pt-2">
             {members.length === 0 && (
-              <p className="py-4 text-center text-xs text-[#7A736B]">{cohortState === 'ready' && !selectedCohort ? 'No cohort selected.' : emptyMessage(cohortState === 'failed' ? 'failed' : memberState, 'members', 'No members assigned to this cohort yet.')}</p>
+              <p className="py-4 text-center text-xs text-[#7A736B]">{selectedCohort
+                  ? emptyMessage(memberState, 'members', 'No members assigned to this cohort yet.')
+                  : emptyMessage(cohortState, 'cohorts', 'No cohort selected.')}</p>
             )}
             {members.map((m) => (
               <div key={m.id} className="flex items-center justify-between gap-2 py-2 text-xs">

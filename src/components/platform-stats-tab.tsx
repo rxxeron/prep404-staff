@@ -57,6 +57,8 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
     void loadAll();
   }, [loadAll]);
 
+  // once the first load has finished, a section with no data is one that failed: show it with dashes
+  const settled = targetState !== 'loading';
   const lowestTopics = coverage ? coverage.topics.slice(0, 12) : [];
 
   return (
@@ -84,17 +86,17 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
         </p>
       )}
 
-      {platform && (
+      {(platform || settled) && (
         <section className="space-y-2">
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">Learners &amp; engagement</h2>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {[
-              ['Registered learners', platform.learners, 'Verified accounts'],
-              ['New last 7 days', platform.new_7d, 'Recent signups'],
-              ['Onboarded profiles', platform.onboarded, 'Targets selected'],
-              ['Guest sessions', platform.guests, 'Anonymous previews'],
-              ['Open support', platform.open_support, 'Pending learner tickets'],
-              ['Suspended', platform.suspended, 'Flagged accounts'],
+              ['Registered learners', platform?.learners, 'Verified accounts'],
+              ['New last 7 days', platform?.new_7d, 'Recent signups'],
+              ['Onboarded profiles', platform?.onboarded, 'Targets selected'],
+              ['Guest sessions', platform?.guests, 'Anonymous previews'],
+              ['Open support', platform?.open_support, 'Pending learner tickets'],
+              ['Suspended', platform?.suspended, 'Flagged accounts'],
             ].map(([label, val, sub]) => (
               <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
                 <dt className="text-xs text-[#7A736B]">{label}</dt>
@@ -106,16 +108,16 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
         </section>
       )}
 
-      {content && (
+      {(content || settled) && (
         <section className="space-y-2">
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">Question bank &amp; exam inventory</h2>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {[
-              ['Live approved MCQs', content.live_questions, 'Ready for exams'],
-              ['Total bank questions', content.total_questions, 'Including drafts'],
-              ['Pending review', content.in_review, 'Awaiting moderation'],
-              ['Active / scheduled exams', content.active_exams, 'Open or upcoming'],
-              ['Draft exams', content.draft_exams, 'Awaiting publish'],
+              ['Live approved MCQs', content?.live_questions, 'Ready for exams'],
+              ['Total bank questions', content?.total_questions, 'Including drafts'],
+              ['Pending review', content?.in_review, 'Awaiting moderation'],
+              ['Active / scheduled exams', content?.active_exams, 'Open or upcoming'],
+              ['Draft exams', content?.draft_exams, 'Awaiting publish'],
             ].map(([label, val, sub]) => (
               <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
                 <dt className="text-xs text-[#7A736B]">{label}</dt>
@@ -128,15 +130,15 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
       )}
 
       <div className="grid gap-5 lg:grid-cols-2">
-        {content && (
+        {(content || settled) && (
           <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
             <header className="border-b border-[#E2DED8] px-5 py-3.5">
               <h2 className="font-display text-sm font-bold text-[#1A1715]">Subject bank breakdown</h2>
               <p className="text-[11px] text-[#5C5650]">Live approved vs total authored questions per subject</p>
             </header>
             <div className="divide-y divide-[#E2DED8]">
-              {content.subjects.length === 0 && <p className="p-5 text-xs text-[#7A736B]">No subjects found.</p>}
-              {content.subjects.map((sub) => {
+              {!content?.subjects.length && <p className="p-5 text-xs text-[#7A736B]">{emptyMessage(content ? 'ready' : 'failed', 'subjects', 'No subjects found.')}</p>}
+              {content?.subjects.map((sub) => {
                 const ratio = sub.total > 0 ? Math.round((sub.live / sub.total) * 100) : 0;
                 return (
                   <div key={sub.code} className="space-y-1.5 px-5 py-3">
@@ -185,13 +187,13 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
         </section>
       </div>
 
-      {coverage && (
+      {(coverage || settled) && (
         <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DED8] px-5 py-3.5">
             <div>
               <h2 className="font-display text-sm font-bold text-[#1A1715]">Lowest-coverage syllabus topics</h2>
               <p className="text-[11px] text-[#5C5650]">
-                {coverage.emptyTopics} topics currently have 0 approved MCQs
+                {coverage ? `${coverage.emptyTopics} topics currently have 0 approved MCQs` : emptyMessage('failed', 'topic coverage', '')}
               </p>
             </div>
           </header>

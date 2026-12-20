@@ -87,6 +87,8 @@ export function QuestionSetsTab({ token }: { token: string }) {
 
   const [listState, setListState] = useState<LoadState>('loading');
   const listReqRef = React.useRef(0);
+  // a save can finish after the filter changed, so it reloads through the latest callback
+  const loadRef = React.useRef<() => Promise<void>>(async () => {});
 
   const load = useCallback(async () => {
     const reqId = ++listReqRef.current;
@@ -115,6 +117,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
   }, [token, instFilter, kindFilter]);
 
   useEffect(() => {
+    loadRef.current = load;
     void load();
   }, [load]);
 
@@ -158,7 +161,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
     void run(async () => {
       const r = await StaffPortalApi.saveQuestionSet(token, draft.code.trim(), body);
       setDraft(null);
-      await load();
+      await loadRef.current();
       return `Saved set "${r.code}" with ${r.questionCount} questions.`;
     });
   };
@@ -193,7 +196,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
       });
       setPassageOpen(false);
       setPassage({ kind: 'cloze', title: '', instructions: '', body: '', wordBox: '', subjectCode: 'english' });
-      await load();
+      await loadRef.current();
       return `Passage saved (${r.id}). Use this ID on each linked question.`;
     });
   };

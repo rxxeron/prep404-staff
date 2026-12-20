@@ -50,3 +50,57 @@ test('Platform stats names the part that failed when the others loaded', async (
   assert.match(ui.text(), /Unable to load university targets\./);
   await ui.unmount();
 });
+
+test('Platform stats keeps its sections, with dashes, when nothing loads', async () => {
+  const ui = await mount((await load('platform-stats-tab')).PlatformStatsTab, { token }, refused);
+  assert.match(ui.text(), /Registered learners—/);
+  assert.match(ui.text(), /Live approved MCQs—/);
+  assert.match(ui.text(), /Couldn’t load topic coverage/);
+  await ui.unmount();
+});
+
+for (const [file, name, button, claim] of [
+  ['platform-stats-tab', 'PlatformStatsTab', 'Refresh', /No learner target metrics returned/],
+  ['university-blueprints-tab', 'UniversityBlueprintsTab', 'Re', /No universities match/],
+  ['exam-scheduler-tab', 'ExamSchedulerTab', 'Refresh Exams', /No exams scheduled yet/],
+  ['cohorts-plans-tab', 'CohortsPlansTab', 'Reload', /No cohorts created yet/],
+]) {
+  test(`${name}: an empty list whose refresh fails no longer claims to be empty`, async () => {
+    const ui = await mount((await load(file))[name], { token }, () => answer(nothing));
+    assert.match(ui.text(), claim);
+    ui.setApi(refused);
+    await ui.click(ui.button(button));
+    assert.doesNotMatch(ui.text(), claim);
+    assert.match(ui.text(), UNKNOWN);
+    await ui.unmount();
+  });
+}
+
+test('Cohorts: members that loaded empty are not called a failure when the cohort list failed', async () => {
+  const ui = await mount((await load('cohorts-plans-tab')).CohortsPlansTab, { token }, (url, init) =>
+    /members/.test(url) || (init?.method ?? 'GET') !== 'GET' ? answer(nothing) : refused());
+  const code = ui.host.querySelector('input[placeholder="eng-2027-alpha"]');
+  await ui.fill(code, 'eng-a');
+  await ui.submit(code.form);
+  await ui.settle();
+  assert.match(ui.text(), /No members assigned to this cohort yet/);
+  await ui.unmount();
+});
+
+test('Question sets: a save that finishes after a filter change reloads the new filter', async () => {
+  let finishSave;
+  const asked = [];
+  const ui = await mount((await load('question-sets-tab')).QuestionSetsTab, { token }, (url, init) => {
+    if (init?.method === 'POST') return new Promise((done) => { finishSave = () => done(answer({ id: 'p1' })); });
+    if (/question-sets/.test(url)) asked.push(url);
+    return answer(nothing);
+  });
+  await ui.click([...ui.host.querySelectorAll('button')].find((b) => /passage/i.test(b.textContent)));
+  await ui.submit([...ui.host.querySelectorAll('form')].find((f) => /passage/i.test(f.textContent)));
+  await ui.fill(ui.host.querySelector('[aria-label="Institution code"]'), 'DU');
+  await ui.settle();
+  finishSave();
+  await ui.settle();
+  assert.match(asked.at(-1), /institution=DU/);
+  await ui.unmount();
+});
