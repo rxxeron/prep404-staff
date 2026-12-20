@@ -1,5 +1,6 @@
 'use client';
 
+import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffApi,
@@ -40,6 +41,7 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [classState, setClassState] = useState<LoadState>('loading');
 
   const loadClasses = useCallback(async () => {
     try {
@@ -50,11 +52,13 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
       ]);
       setClasses(clsRes.classes);
       setExams(examRes.exams);
+      setClassState('ready');
       setSubjects(subjRes.subjects);
       if (!selectedId && clsRes.classes[0]) setSelectedId(clsRes.classes[0].id);
       if (!assignExamId && examRes.exams[0]) setAssignExamId(examRes.exams[0].exam_id);
       if (!selectedSubjectId && subjRes.subjects[0]) setSelectedSubjectId(subjRes.subjects[0].id);
     } catch (err) {
+      setClassState(afterFailure);
       setError(err instanceof Error ? err.message : 'Unable to load classes.');
     }
   }, [token, selectedId, assignExamId, selectedSubjectId]);
@@ -173,7 +177,7 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
         ].map(([label, val, sub]) => (
           <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
             <dt className="text-xs text-[#7A736B]">{label}</dt>
-            <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{val}</dd>
+            <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{shown(classState, Number(val))}</dd>
             <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
           </div>
         ))}
@@ -200,10 +204,10 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
 
           <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
             <header className="border-b border-[#E2DED8] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">
-              Your classes ({classes.length})
+              Your classes ({shown(classState, classes.length)})
             </header>
             <ul className="divide-y divide-[#E2DED8]">
-              {classes.length === 0 && <li className="p-6 text-center text-xs text-[#7A736B]">No classes yet.</li>}
+              {classes.length === 0 && <li className="p-6 text-center text-xs text-[#7A736B]">{emptyMessage(classState, 'classes', 'No classes yet.')}</li>}
               {classes.map((c) => (
                 <li key={c.id}>
                   <button
@@ -275,7 +279,7 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                   <input required minLength={2} maxLength={120} value={assignTitle} onChange={(e) => setAssignTitle(e.target.value)} placeholder="Assignment title" className="h-10 w-full rounded-xl border border-[#E2DED8] bg-white px-3 text-sm text-[#1A1715] outline-none focus:border-[#542747]" />
                   {assignKind === 'exam' ? (
                     <select value={assignExamId} onChange={(e) => setAssignExamId(e.target.value)} className="h-10 w-full rounded-xl border border-[#E2DED8] bg-white px-3 text-xs text-[#1A1715] outline-none">
-                      {exams.length === 0 && <option value="">No upcoming published exams</option>}
+                      {exams.length === 0 && <option value="">{emptyMessage(classState, 'exams', 'No upcoming published exams')}</option>}
                       {exams.map((ex) => <option key={ex.exam_id} value={ex.exam_id}>{ex.title}</option>)}
                     </select>
                   ) : (

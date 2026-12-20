@@ -1,5 +1,6 @@
 'use client';
 
+import { afterFailure, shown, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import katex from 'katex';
 import { formatBilingualStem, StaffApi, type AiGeneratedQuestion, type BankQuestionItem, type ChapterItem, type SubjectItem } from '../lib/staff-api';
@@ -35,6 +36,7 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
   const [hint2, setHint2] = useState('');
 
   const [recentQuestions, setRecentQuestions] = useState<BankQuestionItem[]>([]);
+  const [bankState, setBankState] = useState<LoadState>('loading');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,8 +49,10 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
       ]);
       setSubjects(subRes.subjects);
       setRecentQuestions(qRes.questions);
+      setBankState('ready');
       if (!subjectId && subRes.subjects[0]) setSubjectId(subRes.subjects[0].id);
     } catch (err) {
+      setBankState(afterFailure);
       setError(err instanceof Error ? err.message : 'Unable to load question authoring workspace.');
     }
   }, [token, subjectId]);
@@ -223,7 +227,7 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
 
         <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
           <header className="border-b border-[#E2DED8] px-4 py-3 font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">
-            Recent Submissions ({recentQuestions.length})
+            Recent Submissions ({shown(bankState, recentQuestions.length)})
           </header>
           <ul className="max-h-[42rem] divide-y divide-[#E2DED8] overflow-y-auto">
             {recentQuestions.map((q) => (

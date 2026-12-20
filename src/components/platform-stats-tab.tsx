@@ -1,5 +1,6 @@
 'use client';
 
+import { afterFailure, emptyMessage, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffPortalApi,
@@ -18,6 +19,7 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
   const [content, setContent] = useState<ContentStatsSummary | null>(null);
   const [coverage, setCoverage] = useState<TopicCoverageResponse | null>(null);
   const [targets, setTargets] = useState<TargetSummaryItem[]>([]);
+  const [targetState, setTargetState] = useState<LoadState>('loading');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,13 +41,15 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
       setTargets(Array.isArray(list) ? list : []);
     }
 
-    if (
-      platRes.status === 'rejected' &&
-      contentRes.status === 'rejected' &&
-      covRes.status === 'rejected'
-    ) {
-      setError('Unable to load platform telemetry.');
-    }
+    setTargetState(targetRes.status === 'fulfilled' ? 'ready' : afterFailure);
+
+    const failed = [
+      platRes.status === 'rejected' && 'learner stats',
+      contentRes.status === 'rejected' && 'question bank stats',
+      covRes.status === 'rejected' && 'topic coverage',
+      targetRes.status === 'rejected' && 'university targets',
+    ].filter(Boolean);
+    if (failed.length) setError(`Unable to load ${failed.join(', ')}.`);
     setLoading(false);
   }, [token]);
 
@@ -94,7 +98,7 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
             ].map(([label, val, sub]) => (
               <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
                 <dt className="text-xs text-[#7A736B]">{label}</dt>
-                <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{Number(val || 0).toLocaleString()}</dd>
+                <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{val == null ? '—' : Number(val).toLocaleString()}</dd>
                 <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
               </div>
             ))}
@@ -115,7 +119,7 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
             ].map(([label, val, sub]) => (
               <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
                 <dt className="text-xs text-[#7A736B]">{label}</dt>
-                <dd className="mt-1 font-display text-2xl font-extrabold text-[#542747]">{Number(val || 0).toLocaleString()}</dd>
+                <dd className="mt-1 font-display text-2xl font-extrabold text-[#542747]">{val == null ? '—' : Number(val).toLocaleString()}</dd>
                 <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
               </div>
             ))}
@@ -161,7 +165,7 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
           </header>
           <div className="divide-y divide-[#E2DED8]">
             {targets.length === 0 && (
-              <p className="p-5 text-xs text-[#7A736B]">No learner target metrics returned for this role yet.</p>
+              <p className="p-5 text-xs text-[#7A736B]">{emptyMessage(targetState, 'university targets', 'No learner target metrics returned for this role yet.')}</p>
             )}
             {targets.map((row) => (
               <div key={row.institution_code} className="flex items-center justify-between px-5 py-3 text-xs">

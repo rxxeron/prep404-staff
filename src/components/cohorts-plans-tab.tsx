@@ -1,5 +1,6 @@
 'use client';
 
+import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BENEFIT_FEATURE_OPTIONS,
@@ -32,7 +33,11 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [cohorts, setCohorts] = useState<CohortItem[]>([]);
   const [selectedCohort, setSelectedCohort] = useState<string>('');
   const [members, setMembers] = useState<CohortMemberItem[]>([]);
+  const [memberState, setMemberState] = useState<LoadState>('loading');
   const [loading, setLoading] = useState(true);
+  const [batchState, setBatchState] = useState<LoadState>('loading');
+  const [planState, setPlanState] = useState<LoadState>('loading');
+  const [cohortState, setCohortState] = useState<LoadState>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -85,14 +90,17 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     async (code: string) => {
       const reqId = ++membersReqSeq.current;
       setMembers([]);
+      setMemberState('loading');
       if (!code) return;
       try {
         const res = await StaffPortalApi.listCohortMembers(token, code);
         if (membersReqSeq.current !== reqId) return;
         setMembers(res.members);
+        setMemberState('ready');
       } catch (err) {
         if (membersReqSeq.current !== reqId) return;
         setMembers([]);
+        setMemberState('failed');
         setError(err instanceof Error ? err.message : `Unable to load members for ${code}.`);
       }
     },
@@ -110,6 +118,9 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     ]);
     if (loadAllSeq.current !== reqId) return;
     const failures: string[] = [];
+    setBatchState(bRes.status === 'fulfilled' ? 'ready' : afterFailure);
+    setPlanState(pRes.status === 'fulfilled' ? 'ready' : afterFailure);
+    setCohortState(cRes.status === 'fulfilled' ? 'ready' : afterFailure);
     if (bRes.status === 'fulfilled') setBatches(bRes.value.batches);
     else failures.push('batches');
     if (pRes.status === 'fulfilled') setPlans(pRes.value.plans);
@@ -327,7 +338,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-5">
           <div>
-            <h2 className="font-display text-base font-bold text-[#1A1715]">1. Academic Batches ({batches.length})</h2>
+            <h2 className="font-display text-base font-bold text-[#1A1715]">1. Academic Batches ({shown(batchState, batches.length)})</h2>
             <p className="text-xs text-[#5C5650]">Group cohorts and plans by HSC year or admission track</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -388,7 +399,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
 
         <section className="space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-5">
           <div>
-            <h2 className="font-display text-base font-bold text-[#1A1715]">2. Subscription Plans ({plans.length})</h2>
+            <h2 className="font-display text-base font-bold text-[#1A1715]">2. Subscription Plans ({shown(planState, plans.length)})</h2>
             <p className="text-xs text-[#5C5650]">Set pricing, duration, unlocked benefits &amp; registration deadlines</p>
           </div>
           <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
@@ -682,7 +693,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
               }}
               className="h-9 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs font-bold text-[#1A1715]"
             >
-              {cohorts.length === 0 && <option value="">No cohorts created yet</option>}
+              {cohorts.length === 0 && <option value="">{emptyMessage(cohortState, 'cohorts', 'No cohorts created yet')}</option>}
               {cohorts.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name} ({c.registration_status} · {c.active_members}
@@ -783,7 +794,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
 
           <div className="max-h-52 divide-y divide-[#E2DED8] overflow-y-auto border-t border-[#E2DED8] pt-2">
             {members.length === 0 && (
-              <p className="py-4 text-center text-xs text-[#7A736B]">No members assigned to this cohort yet.</p>
+              <p className="py-4 text-center text-xs text-[#7A736B]">{cohortState === 'ready' && !selectedCohort ? 'No cohort selected.' : emptyMessage(cohortState === 'failed' ? 'failed' : memberState, 'members', 'No members assigned to this cohort yet.')}</p>
             )}
             {members.map((m) => (
               <div key={m.id} className="flex items-center justify-between gap-2 py-2 text-xs">

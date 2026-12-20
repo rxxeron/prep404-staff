@@ -1,5 +1,6 @@
 'use client';
 
+import { emptyMessage, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffPortalApi,
@@ -84,7 +85,11 @@ export function QuestionSetsTab({ token }: { token: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const [listState, setListState] = useState<LoadState>('loading');
+  const listReqRef = React.useRef(0);
+
   const load = useCallback(async () => {
+    const reqId = ++listReqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -95,12 +100,17 @@ export function QuestionSetsTab({ token }: { token: string }) {
         }),
         StaffPortalApi.listPassages(token),
       ]);
+      if (listReqRef.current !== reqId) return;
       setSets(setsRes.items || []);
+      setListState('ready');
       setPassages(passagesRes.items || []);
     } catch (err: any) {
+      if (listReqRef.current !== reqId) return;
+      setSets([]);
+      setListState('failed');
       setError(err?.message || 'Unable to load model tests & passages');
     } finally {
-      setLoading(false);
+      if (listReqRef.current === reqId) setLoading(false);
     }
   }, [token, instFilter, kindFilter]);
 
@@ -297,7 +307,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
             {!loading && sets.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-[#6B635B]">
-                  No model tests or past papers yet. Click &ldquo;+ New set&rdquo; to create one.
+                  {emptyMessage(listState, 'model tests and past papers', 'No model tests or past papers yet. Click “+ New set” to create one.')}
                 </td>
               </tr>
             )}
