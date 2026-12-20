@@ -20,6 +20,9 @@ import {
   type StaffWorkspaceTab,
 } from '../lib/staff-portal-api';
 import { getSupabaseBrowserClient } from '../lib/supabase-client';
+import { ensureStaffAccessInSync } from '../lib/access-sync';
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
 
 export default function StaffHomePage() {
   const [loading, setLoading] = useState(true);
@@ -36,7 +39,18 @@ export default function StaffHomePage() {
     setError(null);
     try {
       const supabase = getSupabaseBrowserClient();
-      const { data: { session } } = await supabase.auth.getSession();
+      let { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        // a stale staff sign-in is refused on every staff tab ("staff role required"); repair it before loading anything
+        let fresh = session;
+        const out = await ensureStaffAccessInSync(API_BASE, session.access_token, async () => {
+          const { data } = await supabase.auth.refreshSession();
+          if (data.session) fresh = data.session;
+          return data.session?.access_token ?? null;
+        });
+        if (out.repaired) session = fresh;
+        else if (out.error) setError(out.error);
+      }
       if (!session?.access_token) {
         setToken(null);
         setSetterRole(null);
