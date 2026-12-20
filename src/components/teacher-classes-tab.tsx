@@ -1,6 +1,7 @@
 'use client';
 
 import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
+import { StatTile } from './console-ui/stat-tile';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffApi,
@@ -175,11 +176,7 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
           ['Active students', totalStudents, 'Consent-shared members'],
           ['Open assignments', totalOpenAssignments, 'Across active classes'],
         ].map(([label, val, sub]) => (
-          <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
-            <dt className="text-xs text-[#7A736B]">{label}</dt>
-            <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{shown(classState, Number(val))}</dd>
-            <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
-          </div>
+          <StatTile key={String(label)} label={String(label)} value={Number(val)} sub={String(sub)} state={classState} />
         ))}
       </dl>
 

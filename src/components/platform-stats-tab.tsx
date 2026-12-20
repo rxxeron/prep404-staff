@@ -1,6 +1,7 @@
 'use client';
 
 import { afterFailure, emptyMessage, type LoadState } from '../lib/load-state';
+import { StatTile } from './console-ui/stat-tile';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffPortalApi,
@@ -20,6 +21,8 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
   const [coverage, setCoverage] = useState<TopicCoverageResponse | null>(null);
   const [targets, setTargets] = useState<TargetSummaryItem[]>([]);
   const [targetState, setTargetState] = useState<LoadState>('loading');
+  const [platformState, setPlatformState] = useState<LoadState>('loading');
+  const [contentState, setContentState] = useState<LoadState>('loading');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +45,8 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
     }
 
     setTargetState(targetRes.status === 'fulfilled' ? 'ready' : afterFailure);
+    setPlatformState(platRes.status === 'fulfilled' ? 'ready' : afterFailure);
+    setContentState(contentRes.status === 'fulfilled' ? 'ready' : afterFailure);
 
     const failed = [
       platRes.status === 'rejected' && 'learner stats',
@@ -86,7 +91,7 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
         </p>
       )}
 
-      {(platform || settled) && (
+      {(
         <section className="space-y-2">
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">Learners &amp; engagement</h2>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -98,17 +103,13 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
               ['Open support', platform?.open_support, 'Pending learner tickets'],
               ['Suspended', platform?.suspended, 'Flagged accounts'],
             ].map(([label, val, sub]) => (
-              <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
-                <dt className="text-xs text-[#7A736B]">{label}</dt>
-                <dd className="mt-1 font-display text-2xl font-extrabold text-[#1A1715]">{val == null ? '—' : Number(val).toLocaleString()}</dd>
-                <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
-              </div>
+              <StatTile key={String(label)} label={String(label)} value={val == null ? null : Number(val)} sub={String(sub)} state={platformState} />
             ))}
           </dl>
         </section>
       )}
 
-      {(content || settled) && (
+      {(
         <section className="space-y-2">
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">Question bank &amp; exam inventory</h2>
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -119,11 +120,7 @@ export const PlatformStatsTab: React.FC<PlatformStatsTabProps> = ({ token }) => 
               ['Active / scheduled exams', content?.active_exams, 'Open or upcoming'],
               ['Draft exams', content?.draft_exams, 'Awaiting publish'],
             ].map(([label, val, sub]) => (
-              <div key={String(label)} className="rounded-2xl border border-[#E2DED8] bg-white px-4 py-3.5">
-                <dt className="text-xs text-[#7A736B]">{label}</dt>
-                <dd className="mt-1 font-display text-2xl font-extrabold text-[#542747]">{val == null ? '—' : Number(val).toLocaleString()}</dd>
-                <div className="mt-0.5 text-[11px] text-[#5C5650]">{sub}</div>
-              </div>
+              <StatTile key={String(label)} label={String(label)} value={val == null ? null : Number(val)} sub={String(sub)} state={contentState} valueClassName="text-[#542747]" />
             ))}
           </dl>
         </section>
