@@ -1,5 +1,6 @@
 'use client';
 
+import { emptyMessage, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffPortalApi,
@@ -84,7 +85,13 @@ export function QuestionSetsTab({ token }: { token: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const [listState, setListState] = useState<LoadState>('loading');
+  const listReqRef = React.useRef(0);
+  // a save can finish after the filter changed, so it reloads through the latest callback
+  const loadRef = React.useRef<() => Promise<void>>(async () => {});
+
   const load = useCallback(async () => {
+    const reqId = ++listReqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -95,16 +102,22 @@ export function QuestionSetsTab({ token }: { token: string }) {
         }),
         StaffPortalApi.listPassages(token),
       ]);
+      if (listReqRef.current !== reqId) return;
       setSets(setsRes.items || []);
+      setListState('ready');
       setPassages(passagesRes.items || []);
     } catch (err: any) {
+      if (listReqRef.current !== reqId) return;
+      setSets([]);
+      setListState('failed');
       setError(err?.message || 'Unable to load model tests & passages');
     } finally {
-      setLoading(false);
+      if (listReqRef.current === reqId) setLoading(false);
     }
   }, [token, instFilter, kindFilter]);
 
   useEffect(() => {
+    loadRef.current = load;
     void load();
   }, [load]);
 
@@ -148,7 +161,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
     void run(async () => {
       const r = await StaffPortalApi.saveQuestionSet(token, draft.code.trim(), body);
       setDraft(null);
-      await load();
+      await loadRef.current();
       return `Saved set "${r.code}" with ${r.questionCount} questions.`;
     });
   };
@@ -183,7 +196,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
       });
       setPassageOpen(false);
       setPassage({ kind: 'cloze', title: '', instructions: '', body: '', wordBox: '', subjectCode: 'english' });
-      await load();
+      await loadRef.current();
       return `Passage saved (${r.id}). Use this ID on each linked question.`;
     });
   };
@@ -297,7 +310,7 @@ export function QuestionSetsTab({ token }: { token: string }) {
             {!loading && sets.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-[#6B635B]">
-                  No model tests or past papers yet. Click &ldquo;+ New set&rdquo; to create one.
+                  {emptyMessage(listState, 'model tests and past papers', 'No model tests or past papers yet. Click “+ New set” to create one.')}
                 </td>
               </tr>
             )}

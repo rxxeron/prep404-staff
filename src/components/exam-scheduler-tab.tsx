@@ -1,5 +1,6 @@
 'use client';
 
+import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   StaffPortalApi,
@@ -33,6 +34,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
   const [blueprints, setBlueprints] = useState<BlueprintItem[]>([]);
   const [topics, setTopics] = useState<TopicCoverageItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [examState, setExamState] = useState<LoadState>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,6 +70,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
     ]);
 
     if (exRes.status === 'fulfilled') setExams(exRes.value.exams);
+    setExamState(exRes.status === 'fulfilled' ? 'ready' : afterFailure);
     if (catRes.status === 'fulfilled') {
       setCategories(catRes.value.categories);
       if (catRes.value.categories[0]) {
@@ -83,9 +86,14 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
     }
     if (covRes.status === 'fulfilled') setTopics(covRes.value.topics);
 
-    if (exRes.status === 'rejected' && covRes.status === 'rejected') {
-      setError('Unable to load exam scheduler workspace.');
-    }
+    const failed = [
+      exRes.status === 'rejected' && 'exams',
+      catRes.status === 'rejected' && 'categories',
+      instRes.status === 'rejected' && 'universities',
+      bpRes.status === 'rejected' && 'blueprints',
+      covRes.status === 'rejected' && 'topics',
+    ].filter(Boolean);
+    if (failed.length) setError(`Unable to load ${failed.join(', ')}.`);
     setLoading(false);
   }, [token, blueprintCode]);
 
@@ -563,12 +571,12 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
 
         <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
           <header className="border-b border-[#E2DED8] px-5 py-3.5">
-            <h2 className="font-display text-sm font-bold text-[#1A1715]">Scheduled &amp; draft exams ({exams.length})</h2>
+            <h2 className="font-display text-sm font-bold text-[#1A1715]">Scheduled &amp; draft exams ({shown(examState, exams.length)})</h2>
             <p className="text-[11px] text-[#5C5650]">Publish drafts once questions are ready</p>
           </header>
           <ul className="max-h-[42rem] divide-y divide-[#E2DED8] overflow-y-auto">
             {exams.length === 0 && (
-              <li className="p-6 text-center text-xs text-[#7A736B]">No exams scheduled yet.</li>
+              <li className="p-6 text-center text-xs text-[#7A736B]">{emptyMessage(examState, 'exams', 'No exams scheduled yet.')}</li>
             )}
             {exams.map((ex) => (
               <li key={ex.id} className="space-y-2 p-4">

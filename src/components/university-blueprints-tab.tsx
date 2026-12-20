@@ -1,5 +1,6 @@
 'use client';
 
+import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
 import React, { useCallback, useEffect, useState } from 'react';
 import { StaffApi, type SubjectItem } from '../lib/staff-api';
 import {
@@ -30,6 +31,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
   const [selectedCode, setSelectedCode] = useState<string>('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [listState, setListState] = useState<LoadState>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
         StaffApi.listSubjects(),
       ]);
       setInstitutions(instRes.institutions);
+      setListState('ready');
       setBlueprints(bpRes.items);
       setSubjects(subjRes.subjects);
       if (subjRes.subjects[0]) {
@@ -92,6 +95,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
         return instRes.institutions[0]?.code ?? '';
       });
     } catch (err) {
+      setListState(afterFailure);
       setError(err instanceof Error ? err.message : 'Unable to load university blueprints.');
     } finally {
       setLoading(false);
@@ -289,7 +293,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
           <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
             <div className="border-b border-[#E2DED8] p-4 space-y-2">
               <div className="font-display text-xs font-bold uppercase tracking-wider text-[#5C5650]">
-                Universities ({filteredInsts.length})
+                Universities ({shown(listState, filteredInsts.length)})
               </div>
               <input
                 value={search}
@@ -300,7 +304,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
             </div>
             <ul className="max-h-96 divide-y divide-[#E2DED8] overflow-y-auto">
               {filteredInsts.length === 0 && (
-                <li className="p-6 text-center text-xs text-[#7A736B]">No universities match this filter.</li>
+                <li className="p-6 text-center text-xs text-[#7A736B]">{emptyMessage(listState, 'universities', 'No universities match this filter.')}</li>
               )}
               {filteredInsts.map((inst) => (
                 <li key={inst.code}>
