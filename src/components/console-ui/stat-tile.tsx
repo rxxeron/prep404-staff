@@ -25,7 +25,7 @@ export function StatTile({ label, value, sub, state, valueClassName = 'text-[#1A
         <dd className="mt-1 font-display text-2xl font-extrabold text-[#7A736B]" aria-label="Not reported">—</dd>
       )}
       <div className={`mt-0.5 text-[11px] ${failed ? 'font-semibold text-rose-700' : 'text-[#5C5650]'}`}>
-        {failed ? 'Couldn’t load. This is not a 0.' : state === 'stale' ? 'Last loaded figure; refresh failed' : sub}
+        {failed ? 'Couldn’t load. This is not a 0.' : state === 'stale' ? (known ? 'Last loaded figure; refresh failed' : 'Not reported; refresh failed') : sub}
       </div>
     </div>
   );

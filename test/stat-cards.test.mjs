@@ -31,3 +31,11 @@ test('Teacher classes: the counts say they did not load', async () => {
   assert.match(ui.text(), /Active classes—Couldn’t load\. This is not a 0\./);
   await ui.unmount();
 });
+
+test('a figure never reported is not called a last loaded figure after a failed refresh', async () => {
+  const { StatTile } = await load('console-ui/stat-tile');
+  const ui = await mount(StatTile, { label: 'Suspended', value: null, sub: 'Flagged accounts', state: 'stale' }, refused);
+  assert.doesNotMatch(ui.text(), /Last loaded figure/);
+  assert.match(ui.text(), /Not reported; refresh failed/);
+  await ui.unmount();
+});
