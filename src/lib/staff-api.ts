@@ -15,6 +15,21 @@ export interface EducatorRoleRecord {
   decision_reason: string | null;
 }
 
+export interface ProfileDetails {
+  displayName: string | null;
+  email: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  avatarUrl: string | null;
+  university: string | null;
+  subjects: string[];
+  dateOfBirth: string | null;
+  studentId: string | null;
+  address: string | null;
+  /** Fields still empty. */
+  missing: string[];
+}
+
 export interface TeachingClassSummary {
   id: string;
   name: string;
@@ -192,6 +207,19 @@ async function reqJson<T>(token: string | null, path: string, init?: RequestInit
 export const StaffApi = {
   getMyEducatorRoles: (token: string) =>
     reqJson<{ roles: EducatorRoleRecord[] }>(token, '/api/v2/educators/me'),
+
+  myDetails: (token: string) => reqJson<ProfileDetails>(token, '/api/v2/me/details'),
+
+  /** Changes only the fields sent; null empties one. */
+  saveMyDetails: (token: string, changes: Partial<Omit<ProfileDetails, 'avatarUrl' | 'missing'>>) =>
+    reqJson<ProfileDetails>(token, '/api/v2/me/details', { method: 'PUT', body: JSON.stringify(changes) }),
+
+  /** Your own teacher name and institution, as given when applying. */
+  updateMyTeacherRecord: (token: string, payload: { displayName: string; institution: string | null }) =>
+    reqJson<Pick<EducatorRoleRecord, 'display_name' | 'institution'>>(token, '/api/v2/educators/me/teacher', { method: 'PATCH', body: JSON.stringify(payload) }),
+
+  saveMyPhoto: (token: string, jpeg: Blob) =>
+    reqJson<{ avatarUrl: string }>(token, '/api/v2/me/avatar', { method: 'PUT', body: jpeg, headers: { 'Content-Type': 'image/jpeg' } }),
 
   applyAsTeacher: (
     token: string,
