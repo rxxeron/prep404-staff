@@ -61,6 +61,12 @@ export interface PassageItem {
   created_at: string;
 }
 
+export interface PortalAccess {
+  admin?: string[];
+  staff?: string[];
+  mentor?: string[];
+}
+
 export interface StaffAccessProfile {
   userId: string;
   isStaff: boolean;
@@ -71,6 +77,7 @@ export interface StaffAccessProfile {
   permissions: StaffModulePermission[];
   customPermissions: StaffModulePermission[] | null;
   hasCustomPermissions: boolean;
+  access?: PortalAccess | null;
 }
 
 export interface QuestionTypeSpec {
@@ -310,13 +317,17 @@ export function validateUniversityCycleSourceUrl(url: string): boolean {
 
 export function resolveStaffTabs(input: {
   isApprovedTeacher: boolean;
-  staffAccess: Pick<StaffAccessProfile, 'isStaff' | 'isActive' | 'role' | 'permissions'> | null;
+  staffAccess: Pick<StaffAccessProfile, 'isStaff' | 'isActive' | 'role' | 'permissions' | 'access'> | null;
   legacySetterRole?: string | null;
 }): StaffWorkspaceTab[] {
   const { isApprovedTeacher, staffAccess, legacySetterRole } = input;
   const activeStaff = Boolean(staffAccess?.isStaff && staffAccess.isActive !== false);
   if ((activeStaff && staffAccess?.role === 'super_admin') || legacySetterRole === 'super_admin') {
     return ['classes', 'setter', 'blueprints', 'questionSets', 'exams', 'cohorts', 'stats'];
+  }
+  if (activeStaff && staffAccess?.access != null) {
+    const allowed = new Set(Array.isArray(staffAccess.access.staff) ? staffAccess.access.staff : []);
+    return STAFF_TAB_DEFINITIONS.map((t) => t.id).filter((id) => allowed.has(id));
   }
   const perms = new Set<StaffModulePermission>(activeStaff ? staffAccess?.permissions ?? [] : []);
   const tabs: StaffWorkspaceTab[] = [];
