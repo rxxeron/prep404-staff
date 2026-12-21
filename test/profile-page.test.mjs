@@ -18,9 +18,9 @@ const signIn = (role, id = 'u1', email = 'mitu@example.com') => {
 };
 /** Another tab signs in as someone else. */
 const switchTo = async (ui, id, email, role) => {
-  signIn(role, id, email);
+  if (id) signIn(role, id, email); else localStorage.removeItem('sb-example-auth-token');
   const { auth } = (await import('../src/lib/supabase-client.ts')).getSupabaseBrowserClient();
-  await auth._notifyAllSubscribers('SIGNED_IN', JSON.parse(localStorage.getItem('sb-example-auth-token')), false);
+  await auth._notifyAllSubscribers(id ? 'SIGNED_IN' : 'SIGNED_OUT', JSON.parse(localStorage.getItem('sb-example-auth-token')), false);
   await ui.settle();
 };
 const empty = { displayName: null, email: null, phone: null, whatsapp: null, avatarUrl: null, university: null, subjects: [], dateOfBirth: null, studentId: null, address: null, missing: ['displayName', 'phone', 'avatarUrl'] };
@@ -32,13 +32,17 @@ const teacher = (name, institution) => ({ role: 'teacher', status: 'approved', d
 const tokenOf = (id) => { const s = JSON.parse(localStorage.getItem('sb-example-auth-token')); return s.user.id === id ? `Bearer ${s.access_token}` : null; };
 
 /** `sent` collects every change; `hold` delays the save. */
-async function open({ permissions = ['questions'], roles = [], details = empty, hold, holdTeacher, down = () => false } = {}) {
+async function open({ permissions = ['questions'], roles = [], details = empty, hold, holdTeacher, holdRoles = {}, down = () => false } = {}) {
   signIn('question_setter');
+  const seen = {};
   const sent = [];
   const ui = await mount(StaffHomePage, {}, async (url, init) => {
     const path = new URL(url, 'https://api.test').pathname;
-    if (path === '/api/v2/staff/me') return answer({ userId: 'u1', isStaff: true, role: 'question_setter', isActive: true, sessionInSync: true, email: 'mitu@example.com', displayName: 'Mitu', permissions, customPermissions: null, hasCustomPermissions: false });
-    if (path === '/api/v2/educators/me') return answer({ roles: init?.headers?.Authorization === tokenOf('u2') ? [teacher('Rafi Sir', 'CUET')] : roles });
+    if (path === '/api/v2/staff/me') return answer({ userId: 'u1', isStaff: true, role: 'question_setter', isActive: true, sessionInSync: true, email: 'mitu@example.com', displayName: { u2: 'Rafi', u3: 'Tania' }[JSON.parse(Buffer.from((init?.headers?.Authorization ?? 'x.e30').split('.')[1], 'base64url')).sub] ?? 'Mitu', permissions, customPermissions: null, hasCustomPermissions: false });
+    const auth = init?.headers?.Authorization;
+    if (auth && auth === tokenOf('u2')) seen.u2 = auth;
+    if (path === '/api/v2/educators/me') { for (const id of Object.keys(holdRoles)) if (auth === tokenOf(id)) await holdRoles[id]; }
+    if (path === '/api/v2/educators/me') return answer({ roles: auth === seen.u2 || init?.headers?.Authorization === tokenOf('u2') ? [teacher('Rafi Sir', 'CUET')] : roles });
     if (path === '/api/v2/me/details' && init?.method === 'PUT') { await hold; const b = JSON.parse(init.body); sent.push([path, b]); return answer({ ...empty, ...b, missing: ['avatarUrl'] }); }
     if (path === '/api/v2/me/details') return down() ? new Response('{"message":"service unavailable"}', { status: 503 }) : answer(details);
     if (path === '/api/v2/educators/me/teacher') { await holdTeacher; const b = JSON.parse(init.body); sent.push([path, b]); return answer({ display_name: b.displayName, institution: b.institution }); }
@@ -126,4 +130,24 @@ test('when someone else signs in, they get their own profile, whatever the last 
   await ui.click(ui.button('Question Setter Studio'));
   await ui.click(ui.button('Your profile'));
   assert.deepEqual([field(ui, 'Name').value, field(ui, 'University').value], ['Rafi Sir', 'CUET']);
+});
+
+test('after a sign-out in another tab, the next person gets their own workspace', async () => {
+  const { ui } = await open({ roles: [teacher('Mitu Miss', 'BUET')] });
+  await switchTo(ui, null);
+  await switchTo(ui, 'u2', 'rafi@example.com', 'question_setter');
+  assert.match(ui.text(), /Rafi/);
+  assert.doesNotMatch(ui.text(), /Mitu/);
+});
+
+test('a slow load for the previous person does not replace the current one', async () => {
+  let release;
+  const { ui } = await open({ holdRoles: { u2: new Promise((r) => { release = r; }) } });
+  await switchTo(ui, 'u2', 'rafi@example.com', 'question_setter');
+  await switchTo(ui, 'u3', 'tania@example.com', 'question_setter');
+  const before = ui.text();
+  release();
+  await ui.settle();
+  assert.match(before, /Tania/);
+  assert.equal(ui.text(), before);
 });
