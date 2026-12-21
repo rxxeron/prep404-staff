@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { CohortsPlansTab } from '../components/cohorts-plans-tab';
 import { ExamSchedulerTab } from '../components/exam-scheduler-tab';
 import { PlatformStatsTab } from '../components/platform-stats-tab';
+import { ProfileForm } from '../components/profile-form';
 import { QuestionSetsTab } from '../components/question-sets-tab';
 import { QuestionSetterTab } from '../components/question-setter-tab';
 import { StaffLogin } from '../components/staff-login';
@@ -28,10 +29,13 @@ export default function StaffHomePage() {
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState('');
+  const account = useRef<string | null>(null);
   const [setterRole, setSetterRole] = useState<string | null>(null);
   const [teacherRecord, setTeacherRecord] = useState<EducatorRoleRecord | null>(null);
   const [staffAccess, setStaffAccess] = useState<StaffAccessProfile | null>(null);
   const [activeTab, setActiveTab] = useState<StaffWorkspaceTab>('classes');
+  // not a workspace tab: everyone has a profile, even with no modules granted
+  const [showProfile, setShowProfile] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const syncSession = useCallback(async () => {
@@ -58,6 +62,7 @@ export default function StaffHomePage() {
         setStaffAccess(null);
         return;
       }
+      account.current = session.user.id;
       setToken(session.access_token);
       setEmail(session.user.email || '');
       const sr = extractSetterRole(session);
@@ -89,6 +94,13 @@ export default function StaffHomePage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        const id = session?.user.id ?? null;
+        if (id && account.current && id !== account.current) {
+          // someone else signed in from another tab: load their workspace (outside this callback, which holds the auth lock)
+          setTimeout(() => void syncSession(), 0);
+          return;
+        }
+        account.current = id;
         setToken(session?.access_token ?? null);
       });
       return () => subscription.unsubscribe();
@@ -100,6 +112,7 @@ export default function StaffHomePage() {
   const handleSignOut = async () => {
     const supabase = getSupabaseBrowserClient();
     await supabase.auth.signOut();
+    setShowProfile(false);
     setToken(null);
     setSetterRole(null);
     setTeacherRecord(null);
@@ -131,8 +144,38 @@ export default function StaffHomePage() {
     legacySetterRole: setterRole,
   });
 
+  const roleLabel = staffAccess?.isStaff && staffAccess.role
+    ? staffAccess.role.replaceAll('_', ' ')
+    : isTeacher
+      ? 'Approved Teacher'
+      : 'Question Setter';
+  const profileForm = (
+    <ProfileForm
+      key={email}
+      token={token}
+      email={email}
+      roleLabel={roleLabel}
+      suggested={{ name: teacherRecord?.display_name || staffAccess?.displayName, university: teacherRecord?.institution }}
+      onTeacherSave={isTeacher ? async (displayName, institution) => {
+        const savedBy = account.current;
+        const r = await StaffApi.updateMyTeacherRecord(token, { displayName, institution });
+        if (account.current === savedBy) setTeacherRecord((prev) => prev && { ...prev, display_name: r.display_name, institution: r.institution });
+      } : undefined}
+    />
+  );
+
   if (allowedTabs.length === 0) {
     if (staffAccess?.isStaff && staffAccess.isActive !== false) {
+      if (showProfile) {
+        return (
+          <main className="min-h-screen space-y-4 bg-[#F8F5F2] px-4 py-6 sm:px-6">
+            <div className="mx-auto max-w-2xl space-y-4">
+              <button type="button" onClick={() => setShowProfile(false)} className="min-h-11 rounded-xl border border-[#E2DED8] bg-white px-4 text-xs font-semibold text-[#1A1715]">Back</button>
+              {profileForm}
+            </div>
+          </main>
+        );
+      }
       return (
         <main className="flex min-h-screen items-center justify-center bg-[#F8F5F2] p-6">
           <div className="max-w-md space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-6 text-center">
@@ -142,6 +185,13 @@ export default function StaffHomePage() {
               <span className="font-mono">{staffAccess.role || 'staff'}</span>), but no portal modules have been granted to
               this account in <span className="font-semibold">admin.prep404.app</span> yet.
             </p>
+            <button
+              type="button"
+              onClick={() => setShowProfile(true)}
+              className="mr-2 min-h-10 rounded-xl border border-[#E2DED8] bg-white px-5 text-xs font-bold text-[#1A1715] hover:bg-[#F7F5F2]"
+            >
+              Your profile
+            </button>
             <button
               type="button"
               onClick={() => void handleSignOut()}
@@ -169,11 +219,7 @@ export default function StaffHomePage() {
   const visibleTabs = STAFF_TAB_DEFINITIONS.filter((t) => allowedTabs.includes(t.id));
   const displayTitle = staffAccess?.displayName || teacherRecord?.display_name || email;
   const initials = displayTitle.slice(0, 2).toUpperCase();
-  const roleSubtitle = staffAccess?.isStaff && staffAccess.role
-    ? `${staffAccess.role.replaceAll('_', ' ')}${staffAccess.hasCustomPermissions ? ' · Custom' : ''}`
-    : isTeacher
-      ? 'Approved Teacher'
-      : 'Question Setter';
+  const roleSubtitle = `${roleLabel}${staffAccess?.isStaff && staffAccess.role && staffAccess.hasCustomPermissions ? ' · Custom' : ''}`;
 
   const currentTabDef = visibleTabs.find((t) => t.id === currentTab) ?? visibleTabs[0];
 
@@ -184,7 +230,7 @@ export default function StaffHomePage() {
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FF7A36] text-xs font-extrabold text-white">P</span>
           <div className="min-w-0">
-            <div className="truncate text-xs font-bold text-white">{currentTabDef?.label || 'Prep404 Staff'}</div>
+            <div className="truncate text-xs font-bold text-white">{showProfile ? 'Your profile' : currentTabDef?.label || 'Prep404 Staff'}</div>
             <div className="truncate text-[10px] text-[#C4B5C0]">{displayTitle}</div>
           </div>
         </div>
@@ -210,13 +256,13 @@ export default function StaffHomePage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => { setShowProfile(false); setActiveTab(item.id); }}
                 className={`flex flex-col items-start rounded-xl px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36] ${
-                  currentTab === item.id ? 'bg-[#FF7A36] text-white' : 'text-[#E5DCE2] hover:bg-white/10'
+                  !showProfile && currentTab === item.id ? 'bg-[#FF7A36] text-white' : 'text-[#E5DCE2] hover:bg-white/10'
                 }`}
               >
                 <span className="text-xs font-bold">{item.label}</span>
-                <span className={`text-[10px] ${currentTab === item.id ? 'text-[#FFF4ED]' : 'text-[#C4B5C0]'}`}>
+                <span className={`text-[10px] ${!showProfile && currentTab === item.id ? 'text-[#FFF4ED]' : 'text-[#C4B5C0]'}`}>
                   {item.subtitle}
                 </span>
               </button>
@@ -225,13 +271,19 @@ export default function StaffHomePage() {
         </div>
 
         <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
-          <div className="flex items-center gap-2.5 rounded-xl bg-[#3E1D34] p-2.5">
+          <button
+            type="button"
+            onClick={() => setShowProfile(true)}
+            aria-current={showProfile ? 'page' : undefined}
+            className={`flex w-full items-center gap-2.5 rounded-xl p-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36] ${showProfile ? 'bg-[#542747] ring-1 ring-[#FF7A36]' : 'bg-[#3E1D34] hover:bg-[#542747]'}`}
+          >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FF7A36] text-xs font-bold text-white">{initials}</span>
             <div className="min-w-0">
               <div className="truncate text-xs font-bold text-white">{displayTitle}</div>
               <div className="truncate text-[10px] capitalize text-[#C4B5C0]">{roleSubtitle}</div>
+              <div className="text-[10px] font-semibold text-[#FFB68A]">Your profile</div>
             </div>
-          </div>
+          </button>
           <button type="button" onClick={() => void handleSignOut()} className="min-h-11 w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#E5DCE2] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A36]">
             Sign out
           </button>
@@ -240,6 +292,7 @@ export default function StaffHomePage() {
 
       <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-6 lg:pb-8">
         <div className="mx-auto max-w-[1280px]">
+          {showProfile ? profileForm : (<>
           {currentTab === 'classes' && <TeacherClassesTab token={token} />}
           {currentTab === 'setter' && <QuestionSetterTab token={token} />}
           {currentTab === 'blueprints' && <UniversityBlueprintsTab token={token} />}
@@ -247,18 +300,22 @@ export default function StaffHomePage() {
           {currentTab === 'exams' && <ExamSchedulerTab token={token} />}
           {currentTab === 'cohorts' && <CohortsPlansTab token={token} />}
           {currentTab === 'stats' && <PlatformStatsTab token={token} />}
+          </>)}
         </div>
       </main>
 
       <ConsoleMobileTabBar
-        activeId={currentTab}
-        items={visibleTabs.map((t) => ({
+        activeId={showProfile ? 'profile' : currentTab}
+        items={[...visibleTabs.map((t) => ({
           id: t.id,
           label: t.label,
           shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'blueprints' ? 'Uni' : t.id === 'questionSets' ? 'Papers' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
           subtitle: t.subtitle,
-        }))}
-        onSelect={(id) => setActiveTab(id as StaffWorkspaceTab)}
+        })), { id: 'profile', label: 'Your profile', shortLabel: 'You', subtitle: 'Name, picture & contact details' }]}
+        onSelect={(id) => {
+          setShowProfile(id === 'profile');
+          if (id !== 'profile') setActiveTab(id as StaffWorkspaceTab);
+        }}
       />
     </div>
   );
