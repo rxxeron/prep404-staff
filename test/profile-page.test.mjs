@@ -9,28 +9,39 @@ process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'test-key';
 // the sign-in library's channel and refresh timer would keep the test run from ending
 delete globalThis.BroadcastChannel;
 after(async () => { await (await import('../src/lib/supabase-client.ts')).getSupabaseBrowserClient().auth.stopAutoRefresh(); });
-const signIn = (role) => {
-  const jwt = [{ alg: 'HS256' }, { sub: 'u1', exp: 4102444800 }].map((x) => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.') + '.c2ln';
+const signIn = (role, id = 'u1', email = 'mitu@example.com') => {
+  const jwt = [{ alg: 'HS256' }, { sub: id, exp: 4102444800 }].map((x) => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.') + '.c2ln';
   localStorage.setItem('sb-example-auth-token', JSON.stringify({
     access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 4102444800,
-    user: { id: 'u1', email: 'mitu@example.com', app_metadata: { prep404_staff_role: role }, user_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' },
+    user: { id, email, app_metadata: { prep404_staff_role: role }, user_metadata: {}, aud: 'authenticated', created_at: '2026-01-01' },
   }));
+};
+/** Another tab signs in as someone else. */
+const switchTo = async (ui, id, email, role) => {
+  signIn(role, id, email);
+  const { auth } = (await import('../src/lib/supabase-client.ts')).getSupabaseBrowserClient();
+  await auth._notifyAllSubscribers('SIGNED_IN', JSON.parse(localStorage.getItem('sb-example-auth-token')), false);
+  await ui.settle();
 };
 const empty = { displayName: null, email: null, phone: null, whatsapp: null, avatarUrl: null, university: null, subjects: [], dateOfBirth: null, studentId: null, address: null, missing: ['displayName', 'phone', 'avatarUrl'] };
 const field = (ui, label) => [...ui.host.querySelectorAll('form label')].find((l) => l.textContent.startsWith(label))?.querySelector('input, textarea');
 const { default: StaffHomePage } = await import('../src/app/page.tsx');
 
+const at = '2026-12-01T00:00:00Z';
+const teacher = (name, institution) => ({ role: 'teacher', status: 'approved', display_name: name, institution, subjects: [], languages: ['bn'], bio: null, applied_at: at, decided_at: at, decision_reason: null });
+const tokenOf = (id) => { const s = JSON.parse(localStorage.getItem('sb-example-auth-token')); return s.user.id === id ? `Bearer ${s.access_token}` : null; };
+
 /** `sent` collects every change; `hold` delays the save. */
-async function open({ permissions = ['questions'], roles = [], details = empty, hold, down = () => false } = {}) {
+async function open({ permissions = ['questions'], roles = [], details = empty, hold, holdTeacher, down = () => false } = {}) {
   signIn('question_setter');
   const sent = [];
   const ui = await mount(StaffHomePage, {}, async (url, init) => {
     const path = new URL(url, 'https://api.test').pathname;
     if (path === '/api/v2/staff/me') return answer({ userId: 'u1', isStaff: true, role: 'question_setter', isActive: true, sessionInSync: true, email: 'mitu@example.com', displayName: 'Mitu', permissions, customPermissions: null, hasCustomPermissions: false });
-    if (path === '/api/v2/educators/me') return answer({ roles });
+    if (path === '/api/v2/educators/me') return answer({ roles: init?.headers?.Authorization === tokenOf('u2') ? [teacher('Rafi Sir', 'CUET')] : roles });
     if (path === '/api/v2/me/details' && init?.method === 'PUT') { await hold; const b = JSON.parse(init.body); sent.push([path, b]); return answer({ ...empty, ...b, missing: ['avatarUrl'] }); }
     if (path === '/api/v2/me/details') return down() ? new Response('{"message":"service unavailable"}', { status: 503 }) : answer(details);
-    if (path === '/api/v2/educators/me/teacher') { const b = JSON.parse(init.body); sent.push([path, b]); return answer({ display_name: b.displayName, institution: b.institution }); }
+    if (path === '/api/v2/educators/me/teacher') { await holdTeacher; const b = JSON.parse(init.body); sent.push([path, b]); return answer({ display_name: b.displayName, institution: b.institution }); }
     return answer({ items: [], questions: [], subjects: [], blueprints: [], classes: [], institutions: [], total: 0 });
   });
   return { ui, sent, save: async () => { await ui.submit(ui.host.querySelector('form[aria-label="Your profile"]')); await ui.settle(); } };
@@ -50,8 +61,7 @@ test('a staff member opens and saves a complete profile, starting from their sta
 });
 
 test('an approved teacher keeps the same name and institution on their teacher record', async () => {
-  const at = '2026-12-01T00:00:00Z';
-  const { ui, sent, save } = await open({ roles: [{ role: 'teacher', status: 'approved', display_name: 'Mitu Miss', institution: 'DU', subjects: [], languages: ['bn'], bio: null, applied_at: at, decided_at: at, decision_reason: null }] });
+  const { ui, sent, save } = await open({ roles: [teacher('Mitu Miss', 'DU')] });
   await ui.click(ui.button('Your profile'));
   assert.deepEqual([field(ui, 'Name').value, field(ui, 'University').value], ['Mitu Miss', 'DU']);
   await ui.fill(field(ui, 'Name'), 'Mitu Rahman');
@@ -95,4 +105,25 @@ test('a profile that did not load shows the reason, not an empty form that would
   assert.match(ui.host.querySelector('[role=alert]').textContent, /service unavailable/);
   down = false; await ui.click(ui.button('Try again'));
   assert.ok(field(ui, 'Name'));
+});
+
+test('only edited fields are sent, so a change made in another window is not undone', async () => {
+  const { ui, sent, save } = await open({ details: { ...empty, displayName: 'Mitu', phone: '+8801712345678', subjects: ['Physics'] } });
+  await ui.click(ui.button('Your profile'));
+  await ui.fill(field(ui, 'Address'), 'Dhaka');
+  await save();
+  assert.deepEqual(sent[0][1], { address: 'Dhaka', email: 'mitu@example.com' });
+});
+
+test('when someone else signs in, they get their own profile, whatever the last person had saving', async () => {
+  let release; const { ui, save } = await open({ roles: [teacher('Mitu Miss', 'DU')], holdTeacher: new Promise((r) => { release = r; }) });
+  await ui.click(ui.button('Your profile'));
+  await save();
+  await switchTo(ui, 'u2', 'rafi@example.com', 'question_setter');
+  assert.match(ui.host.querySelector('main').textContent, /rafi@example\.com/);
+  assert.equal(field(ui, 'Name').value, 'Rafi Sir');
+  release(); await ui.settle();
+  await ui.click(ui.button('Question Setter Studio'));
+  await ui.click(ui.button('Your profile'));
+  assert.deepEqual([field(ui, 'Name').value, field(ui, 'University').value], ['Rafi Sir', 'CUET']);
 });

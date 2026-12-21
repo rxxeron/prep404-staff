@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { CohortsPlansTab } from '../components/cohorts-plans-tab';
 import { ExamSchedulerTab } from '../components/exam-scheduler-tab';
 import { PlatformStatsTab } from '../components/platform-stats-tab';
@@ -29,6 +29,7 @@ export default function StaffHomePage() {
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState('');
+  const account = useRef<string | null>(null);
   const [setterRole, setSetterRole] = useState<string | null>(null);
   const [teacherRecord, setTeacherRecord] = useState<EducatorRoleRecord | null>(null);
   const [staffAccess, setStaffAccess] = useState<StaffAccessProfile | null>(null);
@@ -61,6 +62,7 @@ export default function StaffHomePage() {
         setStaffAccess(null);
         return;
       }
+      account.current = session.user.id;
       setToken(session.access_token);
       setEmail(session.user.email || '');
       const sr = extractSetterRole(session);
@@ -92,6 +94,13 @@ export default function StaffHomePage() {
     try {
       const supabase = getSupabaseBrowserClient();
       const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+        const id = session?.user.id ?? null;
+        if (id && account.current && id !== account.current) {
+          // someone else signed in from another tab: load their workspace (outside this callback, which holds the auth lock)
+          setTimeout(() => void syncSession(), 0);
+          return;
+        }
+        account.current = id;
         setToken(session?.access_token ?? null);
       });
       return () => subscription.unsubscribe();
@@ -142,13 +151,15 @@ export default function StaffHomePage() {
       : 'Question Setter';
   const profileForm = (
     <ProfileForm
+      key={email}
       token={token}
       email={email}
       roleLabel={roleLabel}
       suggested={{ name: teacherRecord?.display_name || staffAccess?.displayName, university: teacherRecord?.institution }}
       onTeacherSave={isTeacher ? async (displayName, institution) => {
+        const savedBy = account.current;
         const r = await StaffApi.updateMyTeacherRecord(token, { displayName, institution });
-        setTeacherRecord((prev) => prev && { ...prev, display_name: r.display_name, institution: r.institution });
+        if (account.current === savedBy) setTeacherRecord((prev) => prev && { ...prev, display_name: r.display_name, institution: r.institution });
       } : undefined}
     />
   );

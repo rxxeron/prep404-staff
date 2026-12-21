@@ -102,13 +102,15 @@ export function ProfileForm({ token, email, roleLabel, suggested, onTeacherSave 
     // the fields are locked until this finishes, because the saved values are written back
     void run(async () => {
       const orNull = (v: string) => v.trim() || null;
-      const name = form.displayName.trim();
-      const saved = await StaffApi.saveMyDetails(token, {
-        displayName: name, email, university: orNull(form.university), subjects: form.subjects.split(',').map((s) => s.trim()).filter(Boolean),
+      const wanted = {
+        displayName: form.displayName.trim(), university: orNull(form.university), subjects: form.subjects.split(',').map((s) => s.trim()).filter(Boolean),
         phone: orNull(form.phone), whatsapp: orNull(form.whatsapp), dateOfBirth: orNull(form.dateOfBirth), studentId: orNull(form.studentId), address: orNull(form.address),
-      });
+      };
+      // only what was edited, so a change made in another window meanwhile is not undone
+      const changes = Object.fromEntries(Object.entries(wanted).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(details[k as keyof ProfileDetails])));
+      const saved = await StaffApi.saveMyDetails(token, { ...changes, email });
       if (mounted.current) { setDetails(saved); setForm(toForm(saved)); }
-      await onTeacherSave?.(name, orNull(form.university));
+      await onTeacherSave?.(saved.displayName ?? wanted.displayName, saved.university);
       return 'Saved.';
     }, 'Could not save.');
   };
