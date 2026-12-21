@@ -29,7 +29,10 @@ export default function StaffHomePage() {
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState('');
+  /** The last account loaded here; kept after a sign-out so the next person's sign-in is noticed. */
   const account = useRef<string | null>(null);
+  /** Counts loads: a result that arrives after a newer load, or a sign-out, is dropped. */
+  const loadId = useRef(0);
   const [setterRole, setSetterRole] = useState<string | null>(null);
   const [teacherRecord, setTeacherRecord] = useState<EducatorRoleRecord | null>(null);
   const [staffAccess, setStaffAccess] = useState<StaffAccessProfile | null>(null);
@@ -39,6 +42,8 @@ export default function StaffHomePage() {
   const [error, setError] = useState<string | null>(null);
 
   const syncSession = useCallback(async () => {
+    const load = ++loadId.current;
+    const stale = () => load !== loadId.current;
     setLoading(true);
     setError(null);
     try {
@@ -53,8 +58,9 @@ export default function StaffHomePage() {
           return data.session?.access_token ?? null;
         });
         if (out.repaired) session = fresh;
-        else if (out.error) setError(out.error);
+        else if (out.error && !stale()) setError(out.error);
       }
+      if (stale()) return;
       if (!session?.access_token) {
         setToken(null);
         setSetterRole(null);
@@ -71,6 +77,7 @@ export default function StaffHomePage() {
         StaffApi.getMyEducatorRoles(session.access_token),
         StaffPortalApi.getMyStaffAccess(session.access_token),
       ]);
+      if (stale()) return;
       const tr = roles.find((r) => r.role === 'teacher') ?? null;
       setTeacherRecord(tr);
       setStaffAccess(access);
@@ -83,9 +90,9 @@ export default function StaffHomePage() {
         setActiveTab((prev) => (tabs.includes(prev) ? prev : tabs[0]));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load Staff portal.');
+      if (!stale()) setError(err instanceof Error ? err.message : 'Unable to load Staff portal.');
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   }, []);
 
@@ -100,7 +107,12 @@ export default function StaffHomePage() {
           setTimeout(() => void syncSession(), 0);
           return;
         }
-        account.current = id;
+        if (id) {
+          account.current = id;
+        } else {
+          loadId.current++;
+          setLoading(false);
+        }
         setToken(session?.access_token ?? null);
       });
       return () => subscription.unsubscribe();
