@@ -199,8 +199,10 @@ export interface ContentStatsSummary {
 export interface TopicCoverageItem {
   subject_code: string;
   subject_name: string;
+  chapter_id?: number;
   chapter_code: string;
   chapter_name: string;
+  paper?: number | null;
   topic_id: number;
   topic_code: string;
   topic_name: string;

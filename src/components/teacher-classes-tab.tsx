@@ -26,7 +26,9 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [chapters, setChapters] = useState<ChapterItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | ''>('');
-  const [selectedTopicId, setSelectedTopicId] = useState<number | ''>('');
+  const [selectedPaper, setSelectedPaper] = useState<number | 'all'>('all');
+  const [selectedChapterId, setSelectedChapterId] = useState<number | ''>('');
+  const [selectedTopicId, setSelectedTopicId] = useState<number | 'all_chapter' | ''>('all_chapter');
   const [resultsModal, setResultsModal] = useState<AssignmentResultsResponse | null>(null);
 
   const [className, setClassName] = useState('');
@@ -85,13 +87,19 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
 
   useEffect(() => {
     if (!selectedSubjectId) return;
+    setSelectedPaper('all');
     StaffApi.listSubjectChapters(Number(selectedSubjectId))
       .then((res) => {
         setChapters(res.chapters);
-        const firstTopic = res.chapters.flatMap((c) => c.topics)[0];
-        if (firstTopic) setSelectedTopicId(firstTopic.id);
+        const firstCh = res.chapters[0];
+        setSelectedChapterId(firstCh ? firstCh.id : '');
+        setSelectedTopicId(firstCh && firstCh.topics.length > 0 ? 'all_chapter' : '');
       })
-      .catch(() => setChapters([]));
+      .catch(() => {
+        setChapters([]);
+        setSelectedChapterId('');
+        setSelectedTopicId('');
+      });
   }, [selectedSubjectId]);
 
   const handleCreateClass = async (e: React.FormEvent) => {
@@ -133,12 +141,19 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
           dueAt: dueAtLocal ? new Date(dueAtLocal).toISOString() : undefined,
         });
       } else {
-        if (!selectedTopicId) throw new Error('Select a syllabus topic.');
+        const chapterTopics = activeChapter?.topics ?? [];
+        const topicIds =
+          selectedTopicId === 'all_chapter'
+            ? chapterTopics.map((t) => t.id).slice(0, 20)
+            : selectedTopicId
+              ? [Number(selectedTopicId)]
+              : [];
+        if (topicIds.length === 0) throw new Error('Select a chapter or syllabus topic.');
         if (!dueAtLocal) throw new Error('Pick a due date and time.');
         await StaffApi.createAssignment(token, detail.class.id, {
           kind: 'topic_practice',
           title: assignTitle.trim(),
-          topicIds: [Number(selectedTopicId)],
+          topicIds,
           questionTarget,
           dueAt: new Date(dueAtLocal).toISOString(),
         });
@@ -154,7 +169,12 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
     }
   };
 
-  const allTopics = chapters.flatMap((c) => c.topics.map((t) => ({ ...t, chapter: c.name })));
+  const availablePapers = Array.from(
+    new Set(chapters.map((c) => c.paper).filter((p): p is number => p === 1 || p === 2)),
+  ).sort((a, b) => a - b);
+  const filteredChapters = chapters.filter((c) => selectedPaper === 'all' || c.paper === selectedPaper);
+  const activeChapter = filteredChapters.find((c) => c.id === Number(selectedChapterId)) ?? filteredChapters[0] ?? null;
+  const activeChapterTopics = activeChapter?.topics ?? [];
   const totalStudents = classes.reduce((acc, c) => acc + Number(c.students || 0), 0);
   const totalOpenAssignments = classes.reduce((acc, c) => acc + Number(c.open_assignments || 0), 0);
 
@@ -280,14 +300,53 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                       {exams.map((ex) => <option key={ex.exam_id} value={ex.exam_id}>{ex.title}</option>)}
                     </select>
                   ) : (
-                    <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
                       <select value={selectedSubjectId} onChange={(e) => setSelectedSubjectId(Number(e.target.value))} className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]">
                         {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                       </select>
-                      <select value={selectedTopicId} onChange={(e) => setSelectedTopicId(Number(e.target.value))} className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]">
-                        {allTopics.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.approvedQuestions})</option>)}
+                      {availablePapers.length > 1 && (
+                        <select
+                          value={selectedPaper}
+                          onChange={(e) => {
+                            const next = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                            setSelectedPaper(next);
+                            const matching = chapters.filter((c) => next === 'all' || c.paper === next);
+                            setSelectedChapterId(matching[0]?.id ?? '');
+                            setSelectedTopicId(matching[0]?.topics.length ? 'all_chapter' : '');
+                          }}
+                          className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]"
+                        >
+                          <option value="all">All Papers</option>
+                          {availablePapers.map((p) => (
+                            <option key={p} value={p}>{p === 1 ? '1st Paper' : '2nd Paper'}</option>
+                          ))}
+                        </select>
+                      )}
+                      <select
+                        value={activeChapter?.id ?? ''}
+                        onChange={(e) => {
+                          setSelectedChapterId(Number(e.target.value));
+                          setSelectedTopicId('all_chapter');
+                        }}
+                        className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]"
+                      >
+                        {filteredChapters.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.paper ? `${c.paper === 1 ? '1st' : '2nd'} Paper · ` : ''}{c.name}
+                          </option>
+                        ))}
                       </select>
-                      <input type="number" min={5} max={200} value={questionTarget} onChange={(e) => setQuestionTarget(Number(e.target.value))} className="h-10 rounded-xl border border-[#E2DED8] bg-white px-3 text-xs text-[#1A1715]" />
+                      <select
+                        value={selectedTopicId}
+                        onChange={(e) => setSelectedTopicId(e.target.value === 'all_chapter' ? 'all_chapter' : Number(e.target.value))}
+                        className="h-10 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]"
+                      >
+                        {activeChapterTopics.length > 1 && (
+                          <option value="all_chapter">Entire chapter ({activeChapterTopics.length} topics)</option>
+                        )}
+                        {activeChapterTopics.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.approvedQuestions})</option>)}
+                      </select>
+                      <input type="number" min={5} max={200} value={questionTarget} onChange={(e) => setQuestionTarget(Number(e.target.value))} placeholder="Questions" className="h-10 rounded-xl border border-[#E2DED8] bg-white px-3 text-xs text-[#1A1715]" />
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-2">

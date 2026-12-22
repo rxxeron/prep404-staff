@@ -49,6 +49,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
   const [blueprintCode, setBlueprintCode] = useState('');
   const [selectedTopicIds, setSelectedTopicIds] = useState<number[]>([]);
   const [topicFilterSubject, setTopicFilterSubject] = useState('all');
+  const [topicFilterPaper, setTopicFilterPaper] = useState<'all' | '1' | '2'>('all');
   const [topicSearch, setTopicSearch] = useState('');
   const [questionCount, setQuestionCount] = useState(25);
   const [opensAt, setOpensAt] = useState(initialDates.opensAt);
@@ -107,6 +108,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
 
   const visibleTopics = topics.filter((t) => {
     if (topicFilterSubject !== 'all' && t.subject_code !== topicFilterSubject) return false;
+    if (topicFilterPaper !== 'all' && String(t.paper ?? '') !== topicFilterPaper) return false;
     const q = topicSearch.trim().toLowerCase();
     return (
       !q ||
@@ -115,6 +117,37 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
       t.subject_code.toLowerCase().includes(q)
     );
   });
+
+  const chapterGroups = Array.from(
+    visibleTopics
+      .reduce((map, t) => {
+        const key = `${t.subject_code}::${t.paper ?? 0}::${t.chapter_id ?? t.chapter_code}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.topics.push(t);
+        } else {
+          map.set(key, {
+            key,
+            subjectName: t.subject_name || t.subject_code,
+            paper: t.paper ?? null,
+            chapterName: t.chapter_name || t.chapter_code || 'General',
+            topics: [t],
+          });
+        }
+        return map;
+      }, new Map<string, { key: string; subjectName: string; paper: number | null; chapterName: string; topics: TopicCoverageItem[] }>())
+      .values(),
+  );
+
+  const toggleChapterTopics = (chapterTopics: TopicCoverageItem[]) => {
+    const ids = chapterTopics.map((t) => t.topic_id);
+    const allSelected = ids.every((id) => selectedTopicIds.includes(id));
+    setSelectedTopicIds((prev) =>
+      allSelected
+        ? prev.filter((id) => !ids.includes(id))
+        : Array.from(new Set([...prev, ...ids])),
+    );
+  };
 
   const selectedApprovedTotal = topics
     .filter((t) => selectedTopicIds.includes(t.topic_id))
@@ -493,10 +526,13 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
                 )}
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2 sm:grid-cols-3">
                 <select
                   value={topicFilterSubject}
-                  onChange={(e) => setTopicFilterSubject(e.target.value)}
+                  onChange={(e) => {
+                    setTopicFilterSubject(e.target.value);
+                    setTopicFilterPaper('all');
+                  }}
                   className="h-9 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]"
                 >
                   <option value="all">All Subjects</option>
@@ -506,6 +542,15 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
                     </option>
                   ))}
                 </select>
+                <select
+                  value={topicFilterPaper}
+                  onChange={(e) => setTopicFilterPaper(e.target.value as 'all' | '1' | '2')}
+                  className="h-9 rounded-xl border border-[#E2DED8] bg-white px-2 text-xs text-[#1A1715]"
+                >
+                  <option value="all">All Papers</option>
+                  <option value="1">1st Paper</option>
+                  <option value="2">2nd Paper</option>
+                </select>
                 <input
                   value={topicSearch}
                   onChange={(e) => setTopicSearch(e.target.value)}
@@ -514,35 +559,71 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
                 />
               </div>
 
-              <div className="grid max-h-64 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
-                {visibleTopics.map((t) => {
-                  const checked = selectedTopicIds.includes(t.topic_id);
+              <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+                {chapterGroups.map((group) => {
+                  const allChecked = group.topics.every((t) => selectedTopicIds.includes(t.topic_id));
+                  const chapterApproved = group.topics.reduce((sum, t) => sum + Number(t.approved || 0), 0);
                   return (
-                    <label
-                      key={t.topic_id}
-                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition ${
-                        checked
-                          ? 'border-[#FF7A36] bg-[#FFF4ED] text-[#1A1715]'
-                          : 'border-[#E2DED8] bg-white text-[#5C5650] hover:border-[#C4B5C0]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleTopic(t.topic_id)}
-                          className="accent-[#FF7A36]"
-                        />
-                        <span className="truncate font-semibold text-[#1A1715]">{t.topic_name}</span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                          t.approved === 0 ? 'bg-rose-50 text-rose-700' : 'bg-[#EFFCF9] text-[#115E59]'
-                        }`}
-                      >
-                        {t.approved}
-                      </span>
-                    </label>
+                    <div key={group.key} className="rounded-xl border border-[#E2DED8] bg-white p-2.5">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE8] pb-2">
+                        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-[#1A1715]">
+                          <input
+                            type="checkbox"
+                            checked={allChecked}
+                            onChange={() => toggleChapterTopics(group.topics)}
+                            className="accent-[#542747]"
+                          />
+                          <span className="truncate">{group.chapterName}</span>
+                        </label>
+                        <div className="flex items-center gap-1.5 text-[10px]">
+                          {topicFilterSubject === 'all' && (
+                            <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 font-semibold text-[#5C5650]">
+                              {group.subjectName}
+                            </span>
+                          )}
+                          {group.paper && (
+                            <span className="rounded-full bg-[#FBF4F8] px-2 py-0.5 font-bold text-[#542747]">
+                              {group.paper === 1 ? '1st Paper' : '2nd Paper'}
+                            </span>
+                          )}
+                          <span className="rounded-full bg-[#EFFCF9] px-2 py-0.5 font-bold text-[#115E59]">
+                            {chapterApproved} Qs
+                          </span>
+                        </div>
+                      </div>
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {group.topics.map((t) => {
+                          const checked = selectedTopicIds.includes(t.topic_id);
+                          return (
+                            <label
+                              key={t.topic_id}
+                              className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                                checked
+                                  ? 'border-[#FF7A36] bg-[#FFF4ED] text-[#1A1715]'
+                                  : 'border-[#EFECE8] bg-[#FAF9F7] text-[#5C5650] hover:border-[#C4B5C0]'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleTopic(t.topic_id)}
+                                  className="accent-[#FF7A36]"
+                                />
+                                <span className="truncate font-semibold text-[#1A1715]">{t.topic_name}</span>
+                              </span>
+                              <span
+                                className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                  t.approved === 0 ? 'bg-rose-50 text-rose-700' : 'bg-[#EFFCF9] text-[#115E59]'
+                                }`}
+                              >
+                                {t.approved}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
