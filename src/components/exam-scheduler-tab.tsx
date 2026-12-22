@@ -316,7 +316,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
       )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <form onSubmit={handleCreateExam} className="space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-5">
+        <form onSubmit={handleCreateExam} className="min-w-0 space-y-4 overflow-hidden rounded-2xl border border-[#E2DED8] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DED8] pb-3">
             <h2 className="font-display text-base font-bold text-[#1A1715]">Schedule New Exam</h2>
             <div className="inline-flex rounded-xl border border-[#E2DED8] bg-[#F7F5F2] p-0.5 text-xs font-semibold">
@@ -566,14 +566,14 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
                   return (
                     <div key={group.key} className="rounded-xl border border-[#E2DED8] bg-white p-2.5">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE8] pb-2">
-                        <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-[#1A1715]">
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs font-bold text-[#1A1715]">
                           <input
                             type="checkbox"
                             checked={allChecked}
                             onChange={() => toggleChapterTopics(group.topics)}
-                            className="accent-[#542747]"
+                            className="shrink-0 accent-[#542747]"
                           />
-                          <span className="truncate">{group.chapterName}</span>
+                          <span className="min-w-0 truncate">{group.chapterName}</span>
                         </label>
                         <div className="flex items-center gap-1.5 text-[10px]">
                           {topicFilterSubject === 'all' && (
