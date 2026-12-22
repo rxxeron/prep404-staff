@@ -24,6 +24,8 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [chapters, setChapters] = useState<ChapterItem[]>([]);
   const [subjectId, setSubjectId] = useState<number | ''>('');
+  const [paperFilter, setPaperFilter] = useState<number | 'all'>('all');
+  const [chapterId, setChapterId] = useState<number | ''>('');
   const [topicId, setTopicId] = useState<number | ''>('');
 
   const [stemBn, setStemBn] = useState('');
@@ -63,13 +65,20 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
 
   useEffect(() => {
     if (!subjectId) return;
+    setPaperFilter('all');
     StaffApi.listSubjectChapters(Number(subjectId))
       .then((res) => {
         setChapters(res.chapters);
-        const first = res.chapters.flatMap((c) => c.topics)[0];
-        if (first) setTopicId(first.id);
+        const firstChapter = res.chapters[0];
+        setChapterId(firstChapter ? firstChapter.id : '');
+        const firstTopic = firstChapter?.topics[0] ?? res.chapters.flatMap((c) => c.topics)[0];
+        setTopicId(firstTopic ? firstTopic.id : '');
       })
-      .catch(() => setChapters([]));
+      .catch(() => {
+        setChapters([]);
+        setChapterId('');
+        setTopicId('');
+      });
   }, [subjectId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -106,9 +115,28 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
     }
   };
 
-  const topics = chapters.flatMap((c) => c.topics.map((t) => ({ ...t, chapterName: c.name })));
+  const availablePapers = Array.from(
+    new Set(chapters.map((c) => c.paper).filter((p): p is number => p === 1 || p === 2)),
+  ).sort((a, b) => a - b);
+  const filteredChapters = chapters.filter((c) => paperFilter === 'all' || c.paper === paperFilter);
+  const activeChapter = filteredChapters.find((c) => c.id === Number(chapterId)) ?? filteredChapters[0] ?? null;
+  const activeTopics = activeChapter?.topics ?? [];
   const previewStem = formatBilingualStem(stemBn, stemEn);
   const selectedSubject = subjects.find((s) => s.id === Number(subjectId));
+
+  const handlePaperChange = (next: number | 'all') => {
+    setPaperFilter(next);
+    const matching = chapters.filter((c) => next === 'all' || c.paper === next);
+    const firstCh = matching[0];
+    setChapterId(firstCh ? firstCh.id : '');
+    setTopicId(firstCh?.topics[0]?.id ?? '');
+  };
+
+  const handleChapterChange = (nextChapterId: number) => {
+    setChapterId(nextChapterId);
+    const ch = filteredChapters.find((c) => c.id === nextChapterId);
+    setTopicId(ch?.topics[0]?.id ?? '');
+  };
 
   const handleLoadAiDraft = (q: AiGeneratedQuestion) => {
     const hasBangla = /[\u0980-\u09FF]/.test(q.stem);
@@ -168,10 +196,39 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
                 {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
+            {availablePapers.length > 1 && (
+              <label className="block text-xs font-semibold text-[#5C5650]">
+                HSC Paper
+                <select
+                  value={paperFilter}
+                  onChange={(e) => handlePaperChange(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                  className="mt-1 h-10 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs text-[#1A1715]"
+                >
+                  <option value="all">All Papers</option>
+                  {availablePapers.map((p) => (
+                    <option key={p} value={p}>{p === 1 ? '1st Paper' : '2nd Paper'}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="block text-xs font-semibold text-[#5C5650]">
+              Chapter
+              <select
+                value={activeChapter?.id ?? ''}
+                onChange={(e) => handleChapterChange(Number(e.target.value))}
+                className="mt-1 h-10 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs text-[#1A1715]"
+              >
+                {filteredChapters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.paper ? `${c.paper === 1 ? '1st' : '2nd'} Paper · ` : ''}{c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="block text-xs font-semibold text-[#5C5650]">
               Topic
               <select value={topicId} onChange={(e) => setTopicId(Number(e.target.value))} className="mt-1 h-10 w-full rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs text-[#1A1715]">
-                {topics.map((t) => <option key={t.id} value={t.id}>{t.chapterName} — {t.name}</option>)}
+                {activeTopics.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.approvedQuestions})</option>)}
               </select>
             </label>
           </div>
