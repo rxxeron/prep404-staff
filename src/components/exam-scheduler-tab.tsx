@@ -83,7 +83,8 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
     if (instRes.status === 'fulfilled') setInstitutions(instRes.value.institutions);
     if (bpRes.status === 'fulfilled') {
       setBlueprints(bpRes.value.items);
-      if (bpRes.value.items[0] && !blueprintCode) setBlueprintCode(bpRes.value.items[0].code);
+      const first = bpRes.value.items[0]?.code;
+      if (first) setBlueprintCode((prev) => prev || first);
     }
     if (covRes.status === 'fulfilled') setTopics(covRes.value.topics);
 
@@ -96,7 +97,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
     ].filter(Boolean);
     if (failed.length) setError(`Unable to load ${failed.join(', ')}.`);
     setLoading(false);
-  }, [token, blueprintCode]);
+  }, [token]);
 
   useEffect(() => {
     void loadAll();
