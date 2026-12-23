@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { validateUniversityCycleSourceUrl, type AdmissionCycleItem, type CatalogInstitutionItem, type QuestionTypeSpec } from '../../lib/staff-portal-api';
 import { ConfirmDialog, ConsoleButton } from '../console-ui';
-import { partName } from './pattern-table';
+import { partName } from '../../lib/patterns';
 import { CELL, Field } from './fields';
 
 export interface CyclePayload {
@@ -78,7 +78,7 @@ function CycleForm({ start, isNew, busy, onSave, onCancel }: { start: Draft; isN
         <h5 className="text-sm font-bold text-[#1A1715]">Parts of the test</h5>
         {d.parts.length > 0 && (
           <div className="mt-2 grid grid-cols-[minmax(0,1fr)_5rem_5rem_2rem] items-center gap-2 text-xs font-semibold text-[#5C5650]">
-            <span>Part</span><span>Questions</span><span>Marks</span><span className="sr-only">Remove</span>
+            <span>Part</span><span>Questions</span><span>Marks</span><span><span className="sr-only">Remove</span></span>
             {d.parts.map((p, i) => (
               <React.Fragment key={i}>
                 <input aria-label={`Name of part ${i + 1}`} value={p.type} onChange={(e) => part(i, { type: e.target.value })} className={CELL} />

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import type { BlueprintItem } from '../../lib/staff-portal-api';
-import { factsOf, showMarks } from '../../lib/patterns';
+import { factsOf, partName, showMarks } from '../../lib/patterns';
 
 /** One saved pattern as a table: subject, questions, marks for each, marks. The last row adds them up. */
 export function PatternTable({ blueprint, nameOf }: { blueprint: BlueprintItem; nameOf: (subjectCode: string) => string }) {
@@ -57,6 +57,3 @@ export function PatternTable({ blueprint, nameOf }: { blueprint: BlueprintItem; 
     </>
   );
 }
-
-/** 'written_essay' as staff would write it. */
-export const partName = (type: string) => { const t = type.replace(/_/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };

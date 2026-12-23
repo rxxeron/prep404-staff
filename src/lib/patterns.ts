@@ -3,7 +3,8 @@
 import type { BlueprintItem, QuestionTypeSpec } from './staff-portal-api';
 
 export interface PatternRow { subjectCode: string; count: string; marksEach: string }
-export interface PartRow { type: string; count: string; marks: string }
+/** `was`: the name the server has, such as written_essay; it stays unless someone types another one. */
+export interface PartRow { type: string; was?: string; count: string; marks: string }
 export interface PatternDraft {
   code: string; name: string; unitCode: string; description: string; semester: string; isActive: boolean;
   minutes: string; negative: string; calculator: boolean;
@@ -11,6 +12,9 @@ export interface PatternDraft {
   /** What this form does not show, kept as it was. */
   otherRules: Record<string, unknown>;
 }
+
+/** 'written_essay' as staff would write it. */
+export const partName = (type: string) => { const t = type.replace(/_/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 const isMcq = (q: QuestionTypeSpec) => /^mcq$/i.test(q.type.trim());
 const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -55,7 +59,7 @@ export function draftOf(b: BlueprintItem): PatternDraft {
     code: b.code, name: b.name, unitCode: b.unit_code ?? '', description: b.description ?? '', semester: b.semester ?? '', isActive: b.is_active,
     minutes: text(Number(durationMinutes) || null), negative: negativeMark == null ? '' : text(Math.abs(Number(negativeMark))), calculator: calculatorAllowed === true,
     rows: f.rows.map((x) => ({ subjectCode: x.subjectCode, count: String(x.count), marksEach: text(x.marksEach) })),
-    parts: f.parts.map((p) => ({ type: p.type, count: text(p.count), marks: text(p.marks) })),
+    parts: f.parts.map((p) => ({ type: partName(p.type), was: p.type, count: text(p.count), marks: text(p.marks) })),
     otherRules,
   };
 }
@@ -104,7 +108,7 @@ export function payloadOf(d: PatternDraft, institutionCode: string | null) {
     requirements: { ...d.otherRules, ...(num(d.minutes) == null ? {} : { durationMinutes: num(d.minutes) }), ...(num(d.negative) == null ? {} : { negativeMark: num(d.negative) }), calculatorAllowed: d.calculator },
     questionTypes: [
       { type: 'mcq', count: t.questions, ...(t.marks == null ? {} : { marks: Math.round((t.marks - partMarks) * 100) / 100 }) },
-      ...d.parts.map((p) => ({ type: p.type.trim(), count: num(p.count) ?? 0, ...(num(p.marks) == null ? {} : { marks: num(p.marks)! }) })),
+      ...d.parts.map((p) => ({ type: p.was && p.type.trim() === partName(p.was) ? p.was : p.type.trim(), count: num(p.count) ?? 0, ...(num(p.marks) == null ? {} : { marks: num(p.marks)! }) })),
     ],
     sections: d.rows.map((r) => ({ subjectCode: r.subjectCode, count: num(r.count)!, ...(num(r.marksEach) == null ? {} : { marks: Math.round(num(r.marksEach)! * num(r.count)! * 100) / 100 }) })),
   };

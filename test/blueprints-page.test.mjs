@@ -69,6 +69,11 @@ test('an existing pattern opens filled in, adds up while you type, and is saved 
   const p = await page();
   await p.click(p.by('Edit pattern BRACU Engineering'));
   const form = p.by('Edit BRACU Engineering');
+  // the hidden heading of the last column once took no cell, and every box stood under the wrong word
+  const grid = form.querySelector('.grid[class*="_"]'); const cells = [...grid.children];
+  assert.deepEqual(cells.slice(0, 5).map((c) => c.textContent), ['Subject', 'Questions', 'Marks each', 'Marks', 'Remove']);
+  assert.equal(cells.some((c) => c.classList.contains('sr-only')), false);
+  assert.equal(cells.length % 5, 0);
   assert.deepEqual([p.by('Questions in English').value, p.by('Marks for each question in English').value, p.field('Time in minutes').value], ['30', '2', '70']);
   await p.fill(p.by('Marks for each question in Physics'), '1');
   assert.match(form.textContent, /Whole paper45\s*85/);
@@ -76,6 +81,7 @@ test('an existing pattern opens filled in, adds up while you type, and is saved 
   await p.submit(form); await p.settle();
   assert.match(p.text(), /between 1 and 100 questions/);
   await p.fill(p.by('Questions in Physics'), '20');
+  assert.equal(p.by('Name of written part 1').value, 'Written essay');
   await p.submit(form); await p.settle();
   assert.deepEqual(p.sent, [{ path: 'blueprints/bracu-cse', body: {
     name: 'BRACU Engineering', isActive: true, institutionCode: 'BRACU', unitCode: 'SDS',

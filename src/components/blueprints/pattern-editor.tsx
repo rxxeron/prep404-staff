@@ -41,13 +41,13 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
 
       <div>
         <h5 className="text-sm font-bold text-[#1A1715]">Questions and marks</h5>
-        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_3.5rem_2rem] items-center gap-2 text-xs font-semibold text-[#5C5650]">
-          <span>Subject</span><span>Questions</span><span>Marks each</span><span className="text-right">Marks</span><span className="sr-only">Remove</span>
+        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4rem_2rem] items-center gap-2 text-xs font-semibold text-[#5C5650] sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_4.5rem_2rem]">
+          <span className="hidden sm:block">Subject</span><span>Questions</span><span>Marks each</span><span className="text-right">Marks</span><span><span className="sr-only">Remove</span></span>
           {d.rows.map((r, i) => {
             const name = subjects.find((s) => s.code === r.subjectCode)?.name ?? `row ${i + 1}`;
             return (
               <React.Fragment key={`${id}-${i}`}>
-                <select aria-label={`Subject in row ${i + 1}`} value={r.subjectCode} onChange={(e) => row(i, { subjectCode: e.target.value })} className={CELL}>
+                <select aria-label={`Subject in row ${i + 1}`} value={r.subjectCode} onChange={(e) => row(i, { subjectCode: e.target.value })} className={`${CELL} col-span-full mt-2 sm:col-span-1 sm:mt-0`}>
                   <option value="">Choose…</option>
                   {subjects.map((s) => <option key={s.code} value={s.code} disabled={s.code !== r.subjectCode && d.rows.some((x) => x.subjectCode === s.code)}>{s.name}</option>)}
                 </select>
@@ -61,7 +61,7 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
           })}
           {d.parts.map((p, i) => (
             <React.Fragment key={`part-${i}`}>
-              <input aria-label={`Name of written part ${i + 1}`} value={p.type} placeholder="Essay, drawing…" onChange={(e) => part(i, { type: e.target.value })} className={CELL} />
+              <input aria-label={`Name of written part ${i + 1}`} value={p.type} placeholder="Essay, drawing…" onChange={(e) => part(i, { type: e.target.value })} className={`${CELL} col-span-full mt-2 sm:col-span-1 sm:mt-0`} />
               <input aria-label={`Questions in written part ${i + 1}`} inputMode="numeric" value={p.count} onChange={(e) => part(i, { count: e.target.value })} className={CELL} />
               <span className="text-sm font-normal text-[#7A736B]">in all</span>
               <input aria-label={`Marks of written part ${i + 1}`} inputMode="decimal" value={p.marks} onChange={(e) => part(i, { marks: e.target.value })} className={CELL} />
@@ -69,11 +69,11 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
                 className="h-10 rounded-lg text-lg text-rose-700 hover:bg-rose-50">×</button>
             </React.Fragment>
           ))}
-          <span className="border-t border-[#E2DED8] pt-3 text-sm font-bold text-[#1A1715]">Whole paper</span>
-          <span className="border-t border-[#E2DED8] pt-3 text-sm font-bold tabular-nums text-[#1A1715]">{total.questions}</span>
-          <span className="border-t border-[#E2DED8] pt-3">&nbsp;</span>
-          <span className="border-t border-[#E2DED8] pt-3 text-right text-sm font-bold tabular-nums text-[#1A1715]">{showMarks(total.marks)}</span>
-          <span className="border-t border-[#E2DED8] pt-3">&nbsp;</span>
+          <span className="col-span-full mt-2 border-t border-[#E2DED8] pt-3 text-sm font-bold text-[#1A1715] sm:col-span-1 sm:mt-0">Whole paper</span>
+          <span className="px-2 text-sm font-bold tabular-nums text-[#1A1715] sm:border-t sm:border-[#E2DED8] sm:pt-3">{total.questions}</span>
+          <span className="sm:border-t sm:border-[#E2DED8] sm:pt-3">&nbsp;</span>
+          <span className="text-right text-sm font-bold tabular-nums text-[#1A1715] sm:border-t sm:border-[#E2DED8] sm:pt-3">{showMarks(total.marks)}</span>
+          <span className="sm:border-t sm:border-[#E2DED8] sm:pt-3">&nbsp;</span>
         </div>
         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           <button type="button" onClick={() => set({ rows: [...d.rows, { subjectCode: '', count: '', marksEach: d.rows.at(-1)?.marksEach ?? '' }] })} className="min-h-10 text-sm font-bold text-[#C2410C] hover:underline">+ Add a subject</button>
