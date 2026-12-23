@@ -25,6 +25,10 @@ import { ensureStaffAccessInSync } from '../lib/access-sync';
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
 
+const TAB_ICON = {
+  classes: 'people', setter: 'pencil', blueprints: 'building', questionSets: 'paper', exams: 'calendar', cohorts: 'tag', stats: 'chart',
+} as const;
+
 export default function StaffHomePage() {
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
@@ -323,7 +327,8 @@ export default function StaffHomePage() {
           label: t.label,
           shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'blueprints' ? 'Uni' : t.id === 'questionSets' ? 'Papers' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
           subtitle: t.subtitle,
-        })), { id: 'profile', label: 'Your profile', shortLabel: 'You', subtitle: 'Name, picture & contact details' }]}
+          icon: TAB_ICON[t.id],
+        })), { id: 'profile', label: 'Your profile', shortLabel: 'You', subtitle: 'Name, picture & contact details', icon: 'person' as const }]}
         onSelect={(id) => {
           setShowProfile(id === 'profile');
           if (id !== 'profile') setActiveTab(id as StaffWorkspaceTab);

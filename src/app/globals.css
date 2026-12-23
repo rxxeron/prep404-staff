@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'katex/dist/katex.min.css';
 
+/* These pages have one light look: `dark:` styles apply only under a .dark parent, never from the device setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-primary: #FF7A36;
   --color-brand-plum: #2E1426;
@@ -8,6 +11,11 @@
   --color-brand-cream: #FFF4ED;
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", sans-serif;
+}
+
+/* A grid that names no columns gets one that can shrink; its widest input would otherwise set the width of a phone page. */
+@layer base {
+  .grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 body {

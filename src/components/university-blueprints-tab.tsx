@@ -572,14 +572,14 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
                       </button>
                     </div>
                     {questionTypes.map((qt, idx) => (
-                      <div key={idx} className="grid grid-cols-[minmax(0,2fr)_80px_80px_auto] gap-2">
+                      <div key={idx} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,2fr)_80px_80px_auto]">
                         <input
                           value={qt.type}
                           onChange={(e) =>
                             setQuestionTypes((prev) => prev.map((item, i) => (i === idx ? { ...item, type: e.target.value } : item)))
                           }
                           placeholder="MCQ / Short Essay / Reading"
-                          className="h-9 rounded-xl border border-[#E2DED8] bg-white px-2.5 text-xs text-[#1A1715]"
+                          className="col-span-full h-9 rounded-xl sm:col-span-1 border border-[#E2DED8] bg-white px-2.5 text-xs text-[#1A1715]"
                         />
                         <input
                           type="number"
