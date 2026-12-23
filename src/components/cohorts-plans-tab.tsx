@@ -207,7 +207,8 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const submitPlan = (e: React.FormEvent) => {
     e.preventDefault();
     const code = toPlanCode(planCode);
-    const existing = code === editingPlanCode ? undefined : plans.find((p) => p.code === code);
+    if (code === editingPlanCode) return void handleSavePlan();
+    const existing = plans.find((p) => p.code === code);
     askFirst(planState, code, existing, 'plan', `Its price goes from ৳${Number(existing?.price_paisa ?? 0) / 100} to ৳${Number(planPriceBdt || 0)}, and its other details change too.`, handleSavePlan);
   };
 

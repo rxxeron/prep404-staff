@@ -26,9 +26,16 @@ test('archiving a class, cancelling work and replacing the join code ask first',
     [[...row.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel'), 'Cancel assignment', /Cancel “Vectors drill”\?/],
   ]) {
     const before = posts.length;
+    open.focus();
     await ui.click(open);
     assert.match(dialog(ui).textContent, asks);
+    const { document, KeyboardEvent } = ui.host.ownerDocument.defaultView;
+    assert.equal(document.activeElement, inDialog(ui, 'Go back'), 'starts on the safe button');
+    inDialog(ui, confirm).focus();
+    inDialog(ui, confirm).dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    assert.equal(document.activeElement, inDialog(ui, 'Go back'), 'Tab stays inside');
     await ui.click(inDialog(ui, 'Go back'));
+    assert.equal(document.activeElement, open, 'focus returns');
     assert.equal(posts.length, before);
     await ui.click(open);
     await ui.click(inDialog(ui, confirm));
