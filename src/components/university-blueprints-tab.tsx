@@ -288,7 +288,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
         </p>
       )}
 
-      <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2.3fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2.3fr)]">
         <div className="space-y-4">
           <section className="overflow-hidden rounded-2xl border border-[#E2DED8] bg-white">
             <div className="border-b border-[#E2DED8] p-4 space-y-2">
@@ -406,7 +406,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
                 {activeInst.cycles.length > 0 && (
                   <div className="space-y-2">
                     <div className="text-xs font-bold uppercase tracking-wider text-[#5C5650]">Configured intakes</div>
-                    <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-2">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
                       {activeInst.cycles.map((c) => (
                         <div key={c.label} className="rounded-xl border border-[#E2DED8] bg-[#F8F5F2] p-3 text-xs space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
@@ -449,7 +449,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
                   <div className="text-xs font-bold uppercase tracking-wider text-[#5C5650]">
                     Add / Update Upcoming Semester &amp; Blueprint Spec
                   </div>
-                  <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-3">
+                  <div className="grid gap-2.5 sm:grid-cols-3">
                     <label className="text-xs font-semibold text-[#5C5650]">
                       Intake Label *
                       <input
@@ -480,7 +480,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
                     </label>
                   </div>
 
-                  <div className="grid gap-2.5 grid-cols-1 sm:grid-cols-4">
+                  <div className="grid gap-2.5 sm:grid-cols-4">
                     <label className="text-xs font-semibold text-[#5C5650]">
                       Apps Open
                       <input
@@ -524,7 +524,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
 
                   <div className="rounded-xl border border-[#E2DED8] bg-[#F8F5F2] p-3 space-y-2.5">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-[#5C5650]">Eligibility Requirements</div>
-                    <div className="grid gap-2 grid-cols-1 sm:grid-cols-4">
+                    <div className="grid gap-2 sm:grid-cols-4">
                       <input
                         value={reqSscGpa}
                         onChange={(e) => setReqSscGpa(e.target.value)}
@@ -626,7 +626,7 @@ export const UniversityBlueprintsTab: React.FC<UniversityBlueprintsTabProps> = (
                 </form>
               </section>
 
-              <section className="grid gap-5 grid-cols-1 xl:grid-cols-2">
+              <section className="grid gap-5 xl:grid-cols-2">
                 <form onSubmit={handleSaveUnit} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-5">
                   <h3 className="font-display text-sm font-bold text-[#1A1715]">Admission Unit ({activeInst.code})</h3>
                   <div className="grid grid-cols-2 gap-2">

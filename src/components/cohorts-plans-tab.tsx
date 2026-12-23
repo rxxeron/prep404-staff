@@ -335,7 +335,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
       )}
 
       {/* Batches & Plans */}
-      <div className="grid gap-5 grid-cols-1 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <section className="space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-5">
           <div>
             <h2 className="font-display text-base font-bold text-[#1A1715]">1. Academic Batches ({shown(batchState, batches.length)})</h2>
@@ -353,7 +353,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
               </div>
             ))}
           </div>
-          <form onSubmit={handleSaveBatch} className="grid gap-2 grid-cols-1 border-t border-[#E2DED8] pt-3 sm:grid-cols-2">
+          <form onSubmit={handleSaveBatch} className="grid gap-2 border-t border-[#E2DED8] pt-3 sm:grid-cols-2">
             <input
               required
               value={batchCode}
@@ -539,7 +539,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
       </div>
 
       {/* Cohorts & User Benefits Assignment */}
-      <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)]">
         <form onSubmit={handleSaveCohort} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-5">
           <h2 className="font-display text-base font-bold text-[#1A1715]">3. Cohort &amp; Registration Window</h2>
           <div className="grid grid-cols-2 gap-2">
