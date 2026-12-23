@@ -1,0 +1,143 @@
+// The owner, 24 Dec: "there is no way to see and edit an existing unit in the blueprint section, and the questions and marks are not
+// clear". A unit could not be saved at all (the server refused the exam type), nor a pattern without a unit.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { answer, mount } from './helpers/render.mjs';
+
+const { UniversityBlueprintsTab } = await import('../src/components/university-blueprints-tab.tsx');
+const { draftOf, factsOf, payloadOf, problemOf, totalsOf } = await import('../src/lib/patterns.ts');
+
+const pattern = (over = {}) => ({
+  code: 'bracu-cse', name: 'BRACU Engineering', description: null, semester: null, unit_id: 1, institution_code: 'BRACU', unit_code: 'SDS', is_active: true,
+  requirements: { durationMinutes: 70, negativeMark: 0.25, calculatorAllowed: false, writtenEssayIncluded: true },
+  question_types: [{ type: 'mcq', count: 45, marks: 90 }, { type: 'written_essay', count: 1, marks: 10 }],
+  sections: [{ subjectCode: 'english', count: 30, marks: null }, { subjectCode: 'physics', count: 15, marks: null }],
+  approved_by_subject: { english: 500, physics: 4 }, ...over,
+});
+const unit = (over = {}) => ({ id: 1, code: 'SDS', name: 'School of Data and Sciences', examFormat: { mode: 'paper' }, examDate: null, examDateSource: null, isActive: true, ...over });
+const uni = (over = {}) => ({ id: 1, code: 'BRACU', name: 'BRAC University', kind: 'private_university', website: 'https://www.bracu.ac.bd', admission_url: null, campus: 'Dhaka', is_active: true, units: [unit(), unit({ code: 'BBS', name: 'Business School' })], cycles: [], ...over });
+
+async function page(over = {}) {
+  const sent = [];
+  let refuse = null;
+  const data = { institutions: [uni()], items: [pattern(), pattern({ code: 'daily', name: 'Daily exam', institution_code: null, unit_code: null, unit_id: null })],
+    subjects: [{ code: 'english', name: 'English' }, { code: 'physics', name: 'Physics' }, { code: 'biology', name: 'Biology' }], ...over };
+  const ui = await mount(UniversityBlueprintsTab, { token: 't' }, (url, init) => {
+    if (init?.method === 'PUT') {
+      sent.push({ path: decodeURIComponent(new URL(url, 'http://x').pathname.replace('/api/v2/management/', '')), body: JSON.parse(init.body) });
+      return refuse ? new Response(JSON.stringify({ error: 'x', message: refuse }), { status: 400 }) : answer({});
+    }
+    return answer(data);
+  });
+  const by = (label) => ui.host.querySelector(`[aria-label="${label}"]`);
+  const field = (label) => { const l = [...ui.host.querySelectorAll('form label')].find((x) => x.textContent.startsWith(label)); return l?.querySelector('input,select'); };
+  return { ...ui, sent, by, field, refuse: (m) => { refuse = m; }, rows: (el) => [...el.querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.textContent.trim())) };
+}
+
+test('every unit shows its patterns, with questions and marks per subject and for the whole paper', async () => {
+  const p = await page();
+  const sds = p.by('Unit School of Data and Sciences');
+  assert.deepEqual(p.rows(sds), [
+    ['Subject', 'Questions', 'Marks each', 'Marks'],
+    ['English', '30', '2', '60'],
+    ['PhysicsOnly 4 approved questions in the bank', '15', '2', '30'],
+    ['Written essay', '1', '–', '10'],
+    ['Whole paper', '45', '', '100'],
+  ]);
+  assert.match(sds.textContent, /70 minutes · 0\.25 marks off for a wrong answer · No calculator/);
+  assert.match(p.by('Unit Business School').textContent, /No exam pattern yet/);
+  assert.doesNotMatch(p.text(), /Daily exam/, 'a pattern of nobody is not shown as this university\'s');
+});
+
+test('an existing unit opens with what is saved, and saving keeps what the form does not show', async () => {
+  const p = await page();
+  await p.click(p.by('Edit unit School of Data and Sciences'));
+  assert.deepEqual([p.field('Code').value, p.field('Code').disabled, p.field('Name').value], ['SDS', true, 'School of Data and Sciences']);
+  await p.fill(p.field('Name'), 'School of Data & Sciences');
+  await p.fill(p.field('Exam date'), '2027-01-14');
+  await p.submit(p.by('Edit unit School of Data and Sciences')); await p.settle();
+  assert.match(p.text(), /An exam date needs the official page/);
+  assert.equal(p.sent.length, 0);
+  await p.fill(p.field('Official page'), 'https://admissions.bracu.ac.bd/dates');
+  await p.submit(p.by('Edit unit School of Data and Sciences')); await p.settle();
+  assert.deepEqual(p.sent, [{ path: 'catalog/institutions/BRACU/units/SDS',
+    body: { name: 'School of Data & Sciences', examFormat: { mode: 'paper' }, examDate: '2027-01-14', examDateSource: 'https://admissions.bracu.ac.bd/dates', isActive: true } }]);
+  assert.match(p.text(), /Saved School of Data & Sciences\./);
+});
+
+test('an existing pattern opens filled in, adds up while you type, and is saved whole', async () => {
+  const p = await page();
+  await p.click(p.by('Edit pattern BRACU Engineering'));
+  const form = p.by('Edit BRACU Engineering');
+  assert.deepEqual([p.by('Questions in English').value, p.by('Marks for each question in English').value, p.field('Time in minutes').value], ['30', '2', '70']);
+  await p.fill(p.by('Marks for each question in Physics'), '1');
+  assert.match(form.textContent, /Whole paper45\s*85/);
+  await p.fill(p.by('Questions in Physics'), '');
+  await p.submit(form); await p.settle();
+  assert.match(p.text(), /between 1 and 100 questions/);
+  await p.fill(p.by('Questions in Physics'), '20');
+  await p.submit(form); await p.settle();
+  assert.deepEqual(p.sent, [{ path: 'blueprints/bracu-cse', body: {
+    name: 'BRACU Engineering', isActive: true, institutionCode: 'BRACU', unitCode: 'SDS',
+    requirements: { writtenEssayIncluded: true, durationMinutes: 70, negativeMark: 0.25, calculatorAllowed: false },
+    questionTypes: [{ type: 'mcq', count: 50, marks: 80 }, { type: 'written_essay', count: 1, marks: 10 }],
+    sections: [{ subjectCode: 'english', count: 30, marks: 60 }, { subjectCode: 'physics', count: 20, marks: 20 }] } }]);
+});
+
+test('a refusal is shown and nothing typed is lost', async () => {
+  const p = await page(); p.refuse('unknown subject(s): physics');
+  await p.click(p.by('Edit pattern BRACU Engineering'));
+  await p.fill(p.field('Name'), 'My long new name');
+  await p.submit(p.by('Edit BRACU Engineering')); await p.settle();
+  assert.match(p.text(), /unknown subject\(s\): physics/);
+  assert.equal(p.field('Name').value, 'My long new name');
+});
+
+test('a new pattern is added to the unit it was opened on; a code in use is refused', async () => {
+  const p = await page();
+  await p.click([...p.by('Unit Business School').querySelectorAll('button')].find((b) => b.textContent.includes('Add an exam pattern')));
+  const form = p.by('New exam pattern');
+  await p.fill(p.field('Name'), 'BBA'); await p.fill(p.field('Code'), 'BRACU-CSE');
+  await p.fill(p.by('Subject in row 1'), 'english'); await p.fill(p.by('Questions in English'), '40');
+  await p.submit(form); await p.settle();
+  assert.match(p.text(), /bracu-cse is already used/);
+  await p.fill(p.field('Code'), 'bracu-bba-2');
+  await p.submit(form); await p.settle();
+  const { path, body } = p.sent[0];
+  assert.deepEqual([path, body.unitCode, body.sections, body.questionTypes], ['blueprints/bracu-bba-2', 'BBS', [{ subjectCode: 'english', count: 40 }], [{ type: 'mcq', count: 40 }]]);
+});
+
+test('patterns for all universities have their own place and are saved without a university', async () => {
+  const p = await page();
+  await p.click(p.button('For all universities'));
+  await p.click(p.by('Edit pattern Daily exam'));
+  await p.submit(p.by('Edit Daily exam')); await p.settle();
+  assert.equal(p.sent[0].path, 'blueprints/daily');
+  assert.equal('institutionCode' in p.sent[0].body, false);
+});
+
+test('admission dates: an existing one can be changed, and deleting asks first', async () => {
+  const cycle = { label: 'Spring 2027', semester: 'Spring 2027', applicationsOpen: '2026-11-01', applicationsClose: '2027-01-05', examDate: '2027-01-14', applicationFeePaisa: 150000, sourceUrl: 'https://www.bracu.ac.bd/a',
+    requirements: { minSscGpa: 3.5, onlyFor: 'x' }, questionTypes: [{ type: 'mcq', count: 45, marks: 90 }] };
+  const p = await page({ institutions: [uni({ cycles: [cycle] })] });
+  assert.match(p.by('Admission dates').textContent, /Applications 1 Nov 2026 to 5 Jan 2027 · Exam 14 Jan 2027.*Mcq: 45 questions, 90 marks/);
+  await p.click(p.by('Edit Spring 2027'));
+  await p.fill(p.field('Exam date'), '2027-01-21');
+  await p.submit(p.host.querySelector('form')); await p.settle();
+  assert.deepEqual([p.sent[0].path, p.sent[0].body.examDate, p.sent[0].body.requirements, p.sent[0].body.applicationFeePaisa], ['catalog/institutions/BRACU/cycles', '2027-01-21', { onlyFor: 'x', minSscGpa: 3.5 }, 150000]);
+  await p.click(p.by('Delete Spring 2027'));
+  assert.match(p.host.querySelector('[role="dialog"]').textContent, /Delete “Spring 2027”\?/);
+});
+
+test('the numbers: marks come from the section, else from the whole paper, else they are unknown', () => {
+  const own = pattern({ sections: [{ subjectCode: 'english', count: 30, marks: 45 }, { subjectCode: 'physics', count: 15, marks: 15 }], question_types: [] });
+  assert.deepEqual([factsOf(own).marks, factsOf(own).rows.map((r) => r.marksEach)], [60, [1.5, 1]]);
+  const none = pattern({ question_types: [], requirements: {} });
+  assert.deepEqual([factsOf(none).marks, factsOf(none).rules], [null, ['Time not set', 'Negative marks not stated']]);
+  assert.deepEqual(payloadOf(draftOf(none), 'BRACU').sections, [{ subjectCode: 'english', count: 30 }, { subjectCode: 'physics', count: 15 }], 'unknown marks stay unknown');
+  const d = draftOf(own);
+  assert.deepEqual(totalsOf(d), { questions: 45, marks: 60 });
+  assert.match(problemOf({ ...d, rows: [d.rows[0], d.rows[0]] }), /once/);
+  assert.match(problemOf({ ...d, minutes: 'an hour' }), /minutes/);
+  assert.equal(problemOf(d), null);
+});

@@ -104,7 +104,8 @@ export interface CatalogUnitItem {
   id: number;
   code: string;
   name: string;
-  examFormat: string;
+  /** Free-form facts about the unit's exam; the form keeps them as they are. */
+  examFormat: Record<string, unknown> | null;
   examDate: string | null;
   examDateSource: string | null;
   isActive: boolean;
@@ -114,7 +115,7 @@ export interface CatalogInstitutionItem {
   id: number;
   code: string;
   name: string;
-  kind: 'public_general' | 'engineering' | 'medical' | 'private_university' | 'science_tech';
+  kind: 'public_university' | 'engineering' | 'medical' | 'private_university' | 'college' | 'school';
   website: string | null;
   admission_url: string | null;
   campus: string | null;
@@ -126,6 +127,8 @@ export interface CatalogInstitutionItem {
 export interface BlueprintSectionItem {
   subjectCode: string;
   count: number;
+  /** For the whole section; null while nobody has said. */
+  marks?: number | null;
 }
 
 export interface BlueprintItem {
@@ -414,7 +417,7 @@ export const StaffPortalApi = {
     unitCode: string,
     payload: {
       name: string;
-      examFormat?: string;
+      examFormat?: Record<string, unknown>;
       examDate?: string;
       examDateSource?: string;
       isActive?: boolean;
