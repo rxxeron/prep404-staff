@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'katex/dist/katex.min.css';
 
+/* These pages have one light look: `dark:` styles apply only under a .dark parent, never from the device setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-primary: #FF7A36;
   --color-brand-plum: #2E1426;
