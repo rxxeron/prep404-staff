@@ -83,6 +83,7 @@ test('Cohorts: members that loaded empty are not called a failure when the cohor
   await ui.fill(code, 'eng-a');
   await ui.submit(code.form);
   await ui.settle();
+  await ui.click(ui.button('Save cohort')); // the list did not load, so the screen asks before saving
   assert.match(ui.text(), /No members assigned to this cohort yet/);
   await ui.unmount();
 });

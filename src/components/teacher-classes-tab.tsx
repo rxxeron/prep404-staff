@@ -1,6 +1,7 @@
 'use client';
 
 import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
+import { ConfirmDialog } from './console-ui';
 import { StatTile } from './console-ui/stat-tile';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -42,6 +43,8 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
   const [dueAtLocal, setDueAtLocal] = useState('');
 
   const [busy, setBusy] = useState(false);
+  /** An action that cannot be undone, waiting for the teacher's confirmation. */
+  const [pending, setPending] = useState<{ title: string; description: string; confirmLabel: string; run: () => Promise<unknown> } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [classState, setClassState] = useState<LoadState>('loading');
@@ -125,6 +128,22 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
     }
   };
 
+  const confirmPending = async () => {
+    if (!pending || !detail) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await pending.run();
+      await Promise.all([loadDetail(detail.class.id), loadClasses()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work. Nothing was changed.');
+    } finally {
+      setBusy(false);
+      setPending(null);
+    }
+  };
+
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detail) return;
@@ -180,6 +199,17 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
 
   return (
     <div className="space-y-5">
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.title ?? ''}
+        description={pending?.description ?? ''}
+        confirmLabel={pending?.confirmLabel ?? ''}
+        cancelLabel="Go back"
+        danger
+        busy={busy}
+        onConfirm={() => void confirmPending()}
+        onCancel={() => setPending(null)}
+      />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Classes &amp; student roster</h1>
@@ -264,9 +294,11 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void StaffApi.regenerateJoinCode(token, detail.class.id).then((r) => {
-                        setNotice(`New join code: ${r.joinCode}`);
-                        return Promise.all([loadDetail(detail.class.id), loadClasses()]);
+                      onClick={() => setPending({
+                        title: 'Make a new join code?',
+                        description: `The current code ${detail.class.joinCode} stops working right away. Students already in the class stay in it.`,
+                        confirmLabel: 'Make new code',
+                        run: () => StaffApi.regenerateJoinCode(token, detail.class.id).then((r) => setNotice(`New join code: ${r.joinCode}`)),
                       })}
                       className="min-h-9 rounded-lg border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs font-semibold text-[#1A1715] hover:bg-[#EFECE8]"
                     >
@@ -275,7 +307,12 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void StaffApi.archiveClass(token, detail.class.id).then(() => Promise.all([loadDetail(detail.class.id), loadClasses()]))}
+                      onClick={() => setPending({
+                        title: `Archive ${detail.class.name}?`,
+                        description: 'You can no longer add work or students, and it cannot be undone here.',
+                        confirmLabel: 'Archive class',
+                        run: () => StaffApi.archiveClass(token, detail.class.id),
+                      })}
                       className="min-h-9 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                     >
                       Archive
@@ -373,7 +410,12 @@ export const TeacherClassesTab: React.FC<TeacherClassesTabProps> = ({ token }) =
                           Results
                         </button>
                         {!a.cancelled_at && (
-                          <button type="button" onClick={() => void StaffApi.cancelAssignment(token, a.id).then(() => loadDetail(detail.class.id))} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100">
+                          <button type="button" onClick={() => setPending({
+                            title: `Cancel “${a.title}”?`,
+                            description: 'Students no longer see this work. It cannot be undone.',
+                            confirmLabel: 'Cancel assignment',
+                            run: () => StaffApi.cancelAssignment(token, a.id),
+                          })} className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100">
                             Cancel
                           </button>
                         )}

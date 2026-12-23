@@ -1,6 +1,7 @@
 'use client';
 
 import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
+import { ConfirmDialog } from './console-ui';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   BENEFIT_FEATURE_OPTIONS,
@@ -14,6 +15,10 @@ import {
 interface CohortsPlansTabProps {
   token: string;
 }
+
+const toBatchCode = (text: string) => text.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+const toPlanCode = (text: string) => text.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+const toCohortCode = (text: string) => text.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
 
 function toLocalDateTime(iso?: string | null): string {
   if (!iso) return '';
@@ -83,6 +88,28 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [assignUseCustomFeatures, setAssignUseCustomFeatures] = useState(false);
   const [assignCustomFeatures, setAssignCustomFeatures] = useState<string[]>(['ai_tutor']);
 
+  /** Saving a code that already exists replaces it, so only a code opened with Edit saves without a question. */
+  const [editingPlanCode, setEditingPlanCode] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ title: string; description: string; confirmLabel: string; run: () => Promise<void> } | null>(null);
+  const askFirst = (state: LoadState, code: string, existing: { name: string } | undefined, kind: string, detail: string, run: () => Promise<void>) => {
+    if (!existing && state === 'ready') return void run();
+    if (!existing) {
+      setPending({
+        title: `Save without checking “${code}”?`,
+        description: `The ${kind} list did not load. If this code is already in use, saving replaces that ${kind}.`,
+        confirmLabel: `Save ${kind}`,
+        run,
+      });
+      return;
+    }
+    setPending({
+      title: `Replace the ${kind} “${existing.name}”?`,
+      description: `This code is already in use. ${detail}`,
+      confirmLabel: `Replace ${kind}`,
+      run,
+    });
+  };
+
   const membersReqSeq = React.useRef(0);
   const loadAllSeq = React.useRef(0);
 
@@ -148,13 +175,18 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     setList(list.includes(id) ? list.filter((f) => f !== id) : [...list, id]);
   };
 
-  const handleSaveBatch = async (e: React.FormEvent) => {
+  const submitBatch = (e: React.FormEvent) => {
     e.preventDefault();
+    const code = toBatchCode(batchCode);
+    askFirst(batchState, code, batches.find((b) => b.code === code), 'batch', 'Its name, year and type will change.', handleSaveBatch);
+  };
+
+  const handleSaveBatch = async () => {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const code = batchCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+      const code = toBatchCode(batchCode);
       await StaffPortalApi.upsertBatch(token, code, {
         name: batchName.trim(),
         targetYear: batchYear ? Number(batchYear) : null,
@@ -172,13 +204,19 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     }
   };
 
-  const handleSavePlan = async (e: React.FormEvent) => {
+  const submitPlan = (e: React.FormEvent) => {
     e.preventDefault();
+    const code = toPlanCode(planCode);
+    const existing = code === editingPlanCode ? undefined : plans.find((p) => p.code === code);
+    askFirst(planState, code, existing, 'plan', `Its price goes from ৳${Number(existing?.price_paisa ?? 0) / 100} to ৳${Number(planPriceBdt || 0)}, and its other details change too.`, handleSavePlan);
+  };
+
+  const handleSavePlan = async () => {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const code = planCode.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+      const code = toPlanCode(planCode);
       await StaffPortalApi.upsertPlan(token, code, {
         name: planName.trim(),
         batchCode: planBatch || null,
@@ -191,6 +229,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
         isActive: planIsActive,
       });
       setNotice(`Saved plan ${code}.`);
+      setEditingPlanCode(code);
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save plan.');
@@ -199,13 +238,18 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     }
   };
 
-  const handleSaveCohort = async (e: React.FormEvent) => {
+  const submitCohort = (e: React.FormEvent) => {
     e.preventDefault();
+    const code = toCohortCode(cohortCode);
+    askFirst(cohortState, code, cohorts.find((c) => c.code === code), 'cohort', 'Its dates, seats and benefits will change for everyone in it.', handleSaveCohort);
+  };
+
+  const handleSaveCohort = async () => {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const code = cohortCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
+      const code = toCohortCode(cohortCode);
       await StaffPortalApi.upsertCohort(token, code, {
         name: cohortName.trim(),
         description: cohortDesc.trim() || null,
@@ -306,6 +350,16 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
 
   return (
     <div className="space-y-6">
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.title ?? ''}
+        description={pending?.description ?? ''}
+        confirmLabel={pending?.confirmLabel ?? ''}
+        danger
+        busy={busy}
+        onConfirm={() => void pending?.run().finally(() => setPending(null))}
+        onCancel={() => setPending(null)}
+      />
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Batches, plans &amp; cohorts</h1>
@@ -353,7 +407,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
               </div>
             ))}
           </div>
-          <form onSubmit={handleSaveBatch} className="grid gap-2 border-t border-[#E2DED8] pt-3 sm:grid-cols-2">
+          <form onSubmit={submitBatch} className="grid gap-2 border-t border-[#E2DED8] pt-3 sm:grid-cols-2">
             <input
               required
               value={batchCode}
@@ -417,6 +471,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
                   type="button"
                   onClick={() => {
                     setPlanCode(p.code);
+                    setEditingPlanCode(p.code);
                     setPlanName(p.name);
                     setPlanBatch(p.batch_code || '');
                     setPlanPriceBdt(String(Number(p.price_paisa) / 100));
@@ -434,7 +489,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
               </div>
             ))}
           </div>
-          <form onSubmit={handleSavePlan} className="space-y-2.5 border-t border-[#E2DED8] pt-3">
+          <form onSubmit={submitPlan} className="space-y-2.5 border-t border-[#E2DED8] pt-3">
             <div className="grid grid-cols-2 gap-2">
               <input
                 required
@@ -540,7 +595,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
 
       {/* Cohorts & User Benefits Assignment */}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)]">
-        <form onSubmit={handleSaveCohort} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-5">
+        <form onSubmit={submitCohort} className="space-y-3 rounded-2xl border border-[#E2DED8] bg-white p-5">
           <h2 className="font-display text-base font-bold text-[#1A1715]">3. Cohort &amp; Registration Window</h2>
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -810,7 +865,12 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void handleRevoke(m.cohort_code || selectedCohort, m.user_id)}
+                    onClick={() => setPending({
+                      title: 'Remove this student’s benefits?',
+                      description: 'They lose the paid features from this cohort right away.',
+                      confirmLabel: 'Remove benefits',
+                      run: () => handleRevoke(m.cohort_code || selectedCohort, m.user_id),
+                    })}
                     className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700"
                   >
                     Revoke

@@ -683,7 +683,7 @@ export const ExamSchedulerTab: React.FC<ExamSchedulerTabProps> = ({ token }) => 
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5650]">
                   <span>
-                    {Math.round(ex.duration_sec / 60)} min · {ex.item_count ?? 0} questions ·{' '}
+                    {Math.round(ex.duration_sec / 60)} min · {ex.question_count ?? '—'} questions ·{' '}
                     {new Date(ex.opens_at).toLocaleDateString()}
                   </span>
                   {ex.status === 'draft' && (

@@ -91,6 +91,9 @@ export const QuestionSetterTab: React.FC<QuestionSetterTabProps> = ({ token }) =
       if (!stem) throw new Error('Enter Bangla and/or English question text.');
       if (!topicId) throw new Error('Select a chapter topic.');
       if (options.some((o) => !o.trim())) throw new Error('Fill all 4 answer options.');
+      const texts = options.map((o) => o.replace(/\s+/g, ' ').trim());
+      if (new Set(texts).size < texts.length) throw new Error('Two options are the same. Make every option different.');
+      if (!explanation.trim()) throw new Error('Add an explanation. Students see it after they answer.');
       const hints = [hint1.trim(), hint2.trim()].filter(Boolean);
       const res = await StaffApi.createQuestion(token, {
         stem,
