@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ConsoleButton } from './primitives';
 
 export function LoadingRows({ count = 4 }: { count?: number }) {
@@ -113,10 +113,31 @@ export function ConfirmDialog({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, busy, onCancel]);
 
+  // Keyboard users start on the safe button, stay inside the dialog, and return to where they were.
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.querySelector('button')?.focus();
+    return () => {
+      if (before?.isConnected) before.focus();
+    };
+  }, [open]);
+  const keepFocusInside = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab') return;
+    const buttons = [...(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+    const edge = e.shiftKey ? buttons[0] : buttons[buttons.length - 1];
+    if (buttons.length && document.activeElement !== edge && panel.current?.contains(document.activeElement)) return;
+    e.preventDefault();
+    (e.shiftKey ? buttons[buttons.length - 1] : buttons[0])?.focus();
+  };
+
   if (!open) return null;
 
   return (
     <div
+      ref={panel}
+      onKeyDown={keepFocusInside}
       role="dialog"
       aria-modal="true"
       aria-labelledby="console-confirm-title"

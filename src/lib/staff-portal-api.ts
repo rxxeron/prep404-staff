@@ -166,7 +166,7 @@ export interface ManagementExamItem {
   marks_per_correct: number;
   negative_mark: number;
   is_public: boolean;
-  item_count?: number;
+  question_count?: number;
 }
 
 export interface PlatformStatsSummary {
