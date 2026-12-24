@@ -87,7 +87,28 @@ test('an existing pattern opens filled in, adds up while you type, and is saved 
     name: 'BRACU Engineering', isActive: true, institutionCode: 'BRACU', unitCode: 'SDS',
     requirements: { writtenEssayIncluded: true, durationMinutes: 70, negativeMark: 0.25, calculatorAllowed: false },
     questionTypes: [{ type: 'mcq', count: 50, marks: 80 }, { type: 'written_essay', count: 1, marks: 10 }],
-    sections: [{ subjectCode: 'english', count: 30, marks: 60 }, { subjectCode: 'physics', count: 20, marks: 20 }] } }]);
+    sections: [{ subjectCode: 'english', count: 30 }, { subjectCode: 'physics', count: 20, marks: 20 }] } }], 'English has no marks of its own on the server, and nobody gave it any');
+});
+
+test('semester and description can be written and changed', async () => {
+  const p = await page({ items: [pattern({ semester: 'Fall 2026', description: 'Old words' })] });
+  await p.click(p.by('Edit pattern BRACU Engineering'));
+  assert.deepEqual([p.field('Semester').value, p.field('Description').value], ['Fall 2026', 'Old words']);
+  await p.fill(p.field('Semester'), 'Spring 2027'); await p.fill(p.field('Description'), 'New words');
+  await p.submit(p.by('Edit BRACU Engineering')); await p.settle();
+  assert.deepEqual([p.sent[0].body.semester, p.sent[0].body.description], ['Spring 2027', 'New words']);
+});
+
+test('milestones somebody is arranging are still there after the pattern or its unit was opened and closed', async () => {
+  const p = await page(); const data = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes('/curriculum/') ? answer({ tree: [{ name: 'Physics', chapters: [{ name: 'Motion', topics: [{ id: 1, name: 'Speed' }] }] }] })
+    : String(url).includes('milestone-maps/') ? answer({ blueprintCode: 'bracu-cse', version: 1, approvedVersion: 1, draft: false, milestones: [{ id: '1-1', title: { en: 'Motion', bn: 'গতি' }, topicIds: [1] }] }) : data(url, init));
+  await p.click(p.by('Milestones of BRACU Engineering')); await p.fill(p.by('Milestone of Speed'), '');
+  for (const edit of ['Edit pattern BRACU Engineering', 'Edit unit School of Data and Sciences']) {
+    await p.click(p.by(edit)); assert.ok(p.by('Milestone of Speed').closest('[hidden]'), 'out of sight behind the form');
+    await p.click([...p.host.querySelectorAll('form button')].find((b) => b.textContent === 'Cancel'));
+    assert.equal(p.by('Milestone of Speed').value, ''); assert.equal(p.by('Milestone of Speed').closest('[hidden]'), null);
+  }
 });
 
 test('a refusal is shown and nothing typed is lost', async () => {
@@ -157,6 +178,9 @@ test('saving a pattern nobody changed sends back exactly what was saved', () => 
   assert.deepEqual([totalsOf(draftOf(b)).marks, totalsOf(draftOf(b)).mcq.marks], [null, 100.333]);
   const same = draftOf(b); same.rows[0].marksEach = '3.340'; assert.equal(payloadOf(same, 'BRACU').sections[0].marks, 100.333, 'the same number typed again');
   same.rows[0].marksEach = '3'; assert.equal(payloadOf(same, 'BRACU').sections[0].marks, 90);
+  // 100 marks for 30 questions, and no marks per section: a third of 100 is only for the screen
+  const thirds = pattern({ question_types: [{ type: 'mcq', count: 30, marks: 100 }], sections: ['english', 'physics', 'biology'].map((subjectCode) => ({ subjectCode, count: 10, marks: null })) });
+  const kept = payloadOf(draftOf(thirds), 'BRACU'); assert.equal(kept.questionTypes[0].marks, 100); assert.deepEqual(kept.sections.map((s) => 'marks' in s), [false, false, false]);
 });
 
 test('sections without marks share what the others leave, and the total is the sum of the rows', () => {

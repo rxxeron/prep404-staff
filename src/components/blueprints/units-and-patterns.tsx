@@ -31,8 +31,11 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, unre
   );
   const patterns = (unit: string, list: BlueprintItem[]) => (
     <div className="space-y-4">
-      {list.map((b) => (open?.kind === 'pattern' && open.code === b.code ? editor(draftOf(b), false) : (
-        <div key={b.code} className="rounded-xl bg-[#FAF8F5] p-4">
+      {list.map((b) => { const editing = open?.kind === 'pattern' && open.code === b.code; return (
+        // hidden, not taken away, while its form is open: milestones somebody is arranging would be lost
+        <React.Fragment key={b.code}>
+        {editing && editor(draftOf(b), false)}
+        <div hidden={editing} className="rounded-xl bg-[#FAF8F5] p-4">
           <div className="mb-2 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h4 className="font-bold text-[#1A1715]">{b.name}</h4>
@@ -43,7 +46,8 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, unre
           <PatternTable blueprint={b} nameOf={nameOf} />
           <MilestoneMap token={token} code={b.code} name={b.name} />
         </div>
-      )))}
+        </React.Fragment>
+      ); })}
       {!list.length && open?.kind !== 'pattern' && <p className="text-sm text-[#5C5650]">No exam pattern yet. Without one, no exam can be drawn for this unit.</p>}
       {open?.kind === 'pattern' && open.code === null && open.unit === unit ? editor(emptyDraft(unit), true) : (
         <button type="button" disabled={busy} onClick={() => setOpen({ kind: 'pattern', code: null, unit })} className="min-h-10 text-sm font-bold text-[#C2410C] hover:underline">+ Add an exam pattern</button>
@@ -56,11 +60,11 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, unre
     <div className="space-y-4">
       {units.map((u) => {
         const mine = blueprints.filter((b) => b.unit_code === u.code);
-        if (open?.kind === 'unit' && open.code === u.code) {
-          return <UnitEditor key={u.code} unit={u} university={university.name} taken={[]} busy={busy} onCancel={close} onSave={async (d) => { if (await onSaveUnit(u, d)) close(); }} />;
-        }
+        const editing = open?.kind === 'unit' && open.code === u.code;
         return (
-          <section key={u.code} aria-label={`Unit ${u.name}`} className="rounded-2xl border border-[#E2DED8] bg-white p-4 sm:p-5">
+          <React.Fragment key={u.code}>
+          {editing && <UnitEditor unit={u} university={university.name} taken={[]} busy={busy} onCancel={close} onSave={async (d) => { if (await onSaveUnit(u, d)) close(); }} />}
+          <section hidden={editing} aria-label={`Unit ${u.name}`} className="rounded-2xl border border-[#E2DED8] bg-white p-4 sm:p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="font-display text-base font-bold text-[#1A1715]">{u.name} <span className="font-mono text-sm font-semibold text-[#7A736B]">{u.code}</span></h3>
@@ -74,6 +78,7 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, unre
             </div>
             {patterns(u.code, mine)}
           </section>
+          </React.Fragment>
         );
       })}
       {open?.kind === 'unit' && open.code === null ? (

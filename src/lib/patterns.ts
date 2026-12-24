@@ -2,8 +2,9 @@
 // made of plain text fields; nothing the server knows about a paper is lost when only one field changes.
 import type { BlueprintItem, QuestionTypeSpec } from './staff-portal-api';
 
-/** `saved`: the section's marks as the server has them, with the numbers they belong to. The boxes show rounded numbers. */
-export interface PatternRow { subjectCode: string; count: string; marksEach: string; saved?: { count: string; marksEach: string; marks: number } }
+/** `saved`: the section's marks as the server has them, with the numbers they belong to. The boxes show rounded numbers.
+ *  `shared`: the server has none for this section, only the whole paper's; this is its share, for the screen. */
+export interface PatternRow { subjectCode: string; count: string; marksEach: string; saved?: { count: string; marksEach: string; marks: number; shared?: true } }
 /** `was`: the name the server has, such as written_essay; it stays unless someone types another one. */
 export interface PartRow { type: string; was?: string; count: string; marks: string; notes?: string }
 export interface PatternDraft {
@@ -68,7 +69,7 @@ export function draftOf(b: BlueprintItem): PatternDraft {
   return {
     code: b.code, name: b.name, unitCode: b.unit_code ?? '', description: b.description ?? '', semester: b.semester ?? '', isActive: b.is_active,
     minutes: exact(Number(durationMinutes) || null), negative: negativeMark == null ? '' : exact(Math.abs(Number(negativeMark))), calculator: typeof calculatorAllowed === 'boolean' ? calculatorAllowed : null,
-    rows: f.rows.map((x) => { const shown = { count: String(x.count), marksEach: text(x.marksEach) }; return { subjectCode: x.subjectCode, ...shown, ...(x.marks == null ? {} : { saved: { ...shown, marks: x.marks } }) }; }),
+    rows: f.rows.map((x, i) => { const shown = { count: String(x.count), marksEach: text(x.marksEach) }; return { subjectCode: x.subjectCode, ...shown, ...(x.marks == null ? {} : { saved: { ...shown, marks: x.marks, ...(b.sections[i].marks == null ? { shared: true as const } : {}) } }) }; }),
     parts: f.parts.map((p) => ({ type: partName(p.type), was: p.type, count: exact(p.count), marks: exact(p.marks), ...(p.notes ? { notes: p.notes } : {}) })),
     otherRules, ...(mcq?.notes ? { mcqNotes: mcq.notes } : {}),
   };
@@ -76,10 +77,12 @@ export function draftOf(b: BlueprintItem): PatternDraft {
 export const emptyDraft = (unitCode: string): PatternDraft => ({ code: '', name: '', unitCode, description: '', semester: '', isActive: true, minutes: '', negative: '', calculator: null,
   rows: [{ subjectCode: '', count: '', marksEach: '' }], parts: [], otherRules: {} });
 
+/** Nobody changed the numbers of this row since it was loaded. 3.330 is still 3.33. */
+const untouched = (r: PatternRow) => !!r.saved && num(r.count) != null && num(r.marksEach) != null && num(r.count) === num(r.saved.count) && num(r.marksEach) === num(r.saved.marksEach);
 /** The marks of one row, the same number on screen, in the totals and in what is saved. */
 export function rowMarks(r: PatternRow): number | null {
   const n = num(r.count), each = num(r.marksEach);
-  if (r.saved && n != null && each != null && n === num(r.saved.count) && each === num(r.saved.marksEach)) return r.saved.marks;       // 3.330 is still 3.33
+  if (untouched(r)) return r.saved!.marks;
   return n == null || each == null ? null : cents(each * n);
 }
 /** The totals under the table while someone types: `mcq` without the written parts, the rest for the whole paper. */
@@ -123,6 +126,8 @@ export function problemOf(d: PatternDraft, taken: string[] = []): string | null 
 
 export function payloadOf(d: PatternDraft, institutionCode: string | null) {
   const { mcq } = totalsOf(d);
+  // a share of the whole paper's marks is not a number anybody saved for this section, so it is not sent as one
+  const sectionMarks = (r: PatternRow) => (r.saved?.shared && untouched(r) ? null : rowMarks(r));
   return {
     name: d.name.trim(), description: d.description.trim() || undefined, semester: d.semester.trim() || undefined, isActive: d.isActive,
     // the server knows a pattern's university by its unit; one without a unit is for everybody
@@ -132,6 +137,6 @@ export function payloadOf(d: PatternDraft, institutionCode: string | null) {
       { type: 'mcq', count: mcq.questions, ...(mcq.marks == null ? {} : { marks: mcq.marks }), ...(d.mcqNotes ? { notes: d.mcqNotes } : {}) },
       ...d.parts.map((p) => ({ type: p.was && p.type.trim() === partName(p.was) ? p.was : p.type.trim(), count: num(p.count)!, ...(num(p.marks) == null ? {} : { marks: num(p.marks)! }), ...(p.notes ? { notes: p.notes } : {}) })),
     ],
-    sections: d.rows.map((r) => ({ subjectCode: r.subjectCode, count: num(r.count)!, ...(rowMarks(r) == null ? {} : { marks: rowMarks(r)! }) })),
+    sections: d.rows.map((r) => ({ subjectCode: r.subjectCode, count: num(r.count)!, ...(sectionMarks(r) == null ? {} : { marks: sectionMarks(r)! }) })),
   };
 }

@@ -36,6 +36,8 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
             {units.map((u) => <option key={u.code} value={u.code}>{u.name} ({u.code})</option>)}
           </Choice>
         )}
+        <Field label="Semester" value={d.semester} onChange={(e) => set({ semester: e.target.value })} maxLength={40} hint="Only if the pattern is for one intake, like Spring 2027." />
+        <Field label="Description" className="sm:col-span-2" value={d.description} onChange={(e) => set({ description: e.target.value })} maxLength={1000} />
       </div>
 
       <div>
