@@ -5,6 +5,7 @@ import type { SubjectItem } from '../../lib/staff-api';
 import type { BlueprintItem, CatalogInstitutionItem, CatalogUnitItem } from '../../lib/staff-portal-api';
 import { draftOf, emptyDraft, type PatternDraft } from '../../lib/patterns';
 import { ConsoleBadge, ConsoleButton } from '../console-ui';
+import { MilestoneMap } from './milestone-map';
 import { PatternEditor } from './pattern-editor';
 import { PatternTable } from './pattern-table';
 import { UnitEditor, type UnitDraft } from './unit-editor';
@@ -13,8 +14,8 @@ type Open = { kind: 'unit'; code: string | null } | { kind: 'pattern'; code: str
 
 /** Every unit of a university with its exam patterns: read them here, and change them where they stand. `university` null: the
  *  patterns that belong to no university. */
-export function UnitsAndPatterns({ university, blueprints, allCodes, subjects, busy, onSaveUnit, onSavePattern }: {
-  university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; subjects: SubjectItem[]; busy: boolean;
+export function UnitsAndPatterns({ token, university, blueprints, allCodes, subjects, busy, onSaveUnit, onSavePattern }: {
+  token: string; university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; subjects: SubjectItem[]; busy: boolean;
   /** True when it was saved, so the form can close. */
   onSaveUnit: (unit: CatalogUnitItem | null, draft: UnitDraft) => Promise<boolean>;
   onSavePattern: (draft: PatternDraft) => Promise<boolean>;
@@ -40,6 +41,7 @@ export function UnitsAndPatterns({ university, blueprints, allCodes, subjects, b
             <ConsoleButton variant="secondary" aria-label={`Edit pattern ${b.name}`} disabled={busy} onClick={() => setOpen({ kind: 'pattern', code: b.code, unit })}>Edit</ConsoleButton>
           </div>
           <PatternTable blueprint={b} nameOf={nameOf} />
+          <MilestoneMap token={token} code={b.code} name={b.name} />
         </div>
       )))}
       {!list.length && open?.kind !== 'pattern' && <p className="text-sm text-[#5C5650]">No exam pattern yet. Without one, no exam can be drawn for this unit.</p>}

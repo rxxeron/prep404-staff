@@ -124,13 +124,13 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
           {chosen === EVERYBODY ? (
             <>
               <h2 className="font-display text-lg font-extrabold text-[#1A1715]">For all universities</h2>
-              <UnitsAndPatterns key={EVERYBODY} university={null} blueprints={patternsOf(null)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
+              <UnitsAndPatterns token={token} key={EVERYBODY} university={null} blueprints={patternsOf(null)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
                 onSaveUnit={async () => false} onSavePattern={(d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertBlueprint(token, d.code.trim(), payloadOf(d, null)))} />
             </>
           ) : university ? (
             <>
               <h2 className="font-display text-lg font-extrabold text-[#1A1715]">{university.name} ({university.code})</h2>
-              <UnitsAndPatterns key={university.code} university={university} blueprints={patternsOf(university.code)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
+              <UnitsAndPatterns token={token} key={university.code} university={university} blueprints={patternsOf(university.code)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
                 onSaveUnit={(unit, d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertCatalogUnit(token, university.code, d.code.trim(), {
                   name: d.name.trim(), examFormat: unit?.examFormat ?? {}, examDate: d.examDate || undefined, examDateSource: d.examDateSource.trim() || undefined, isActive: d.isActive }))}
                 onSavePattern={(d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertBlueprint(token, d.code.trim(), payloadOf(d, university.code)))} />
