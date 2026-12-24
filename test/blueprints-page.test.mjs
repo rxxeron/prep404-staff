@@ -149,12 +149,14 @@ test('the numbers: marks come from the section, else from the whole paper, else 
 });
 
 test('saving a pattern nobody changed sends back exactly what was saved', () => {
-  const b = pattern({ requirements: { durationMinutes: 62.5, negativeMark: 0.333 }, question_types: [{ type: 'mcq', count: 30, marks: 100, notes: 'four options' }, { type: 'essay', count: 1, notes: 'in English' }],
-    sections: [{ subjectCode: 'english', count: 30, marks: 100 }] });
+  const b = pattern({ requirements: { durationMinutes: 62.5, negativeMark: 0.333 }, question_types: [{ type: 'mcq', count: 30, marks: 100.333, notes: 'four options' }, { type: 'essay', count: 1, notes: 'in English' }],
+    sections: [{ subjectCode: 'english', count: 30, marks: 100.333 }] });
   const sent = payloadOf(draftOf(b), 'BRACU');
   assert.deepEqual([sent.sections, sent.questionTypes, sent.requirements], [b.sections, b.question_types, b.requirements], 'no rounding, no lost notes, no calculator rule nobody stated');
   assert.equal(factsOf(b).marks, null, 'the marks of the essay are not known, so neither is the total');
-  assert.deepEqual([totalsOf(draftOf(b)).marks, totalsOf(draftOf(b)).mcq.marks], [null, 100]);
+  assert.deepEqual([totalsOf(draftOf(b)).marks, totalsOf(draftOf(b)).mcq.marks], [null, 100.333]);
+  const same = draftOf(b); same.rows[0].marksEach = '3.340'; assert.equal(payloadOf(same, 'BRACU').sections[0].marks, 100.333, 'the same number typed again');
+  same.rows[0].marksEach = '3'; assert.equal(payloadOf(same, 'BRACU').sections[0].marks, 90);
 });
 
 test('sections without marks share what the others leave, and the total is the sum of the rows', () => {
@@ -178,4 +180,14 @@ test('a number that is no number is refused, never dropped', async () => {
 
 test('patterns for all universities can be reached before there is a university', async () => {
   const p = await page({ institutions: [] }); await p.click(p.button('For all universities')); assert.ok(p.by('Edit pattern Daily exam'));
+});
+
+test('saved, but the page could not be read again: after a reload the same form can save once more', async () => {
+  const over = {}; const p = await page(over); const { items } = { items: [pattern()] }; const real = globalThis.fetch; let down = false;
+  globalThis.fetch = async (input, init) => (down && !init?.method ? new Response('{}', { status: 500 }) : !init?.method && String(input).includes('/blueprints') ? answer({ items: [...items, ...p.sent.map((s) => pattern({ code: s.path.split('/')[1], name: s.body.name, unit_code: 'BBS' }))] }) : real(input, init));
+  await p.click([...p.by('Unit Business School').querySelectorAll('button')].find((b) => b.textContent.includes('Add an exam pattern')));
+  await p.fill(p.field('Name'), 'BBA'); await p.fill(p.field('Code'), 'bracu-bba-2'); await p.fill(p.by('Subject in row 1'), 'english'); await p.fill(p.by('Questions in English'), '40');
+  down = true; await p.submit(p.by('New exam pattern')); await p.settle(); assert.match(p.text(), /It is saved, but the page could not show/); assert.ok(p.button('For all universities'), 'the old list can still be used');
+  down = false; await p.click(p.button('Reload')); await p.fill(p.field('Name'), 'BBA 2'); await p.submit(p.by('New exam pattern')); await p.settle();
+  assert.doesNotMatch(p.text(), /already used/); assert.deepEqual(p.sent.map((s) => s.body.name), ['BBA', 'BBA 2']);
 });

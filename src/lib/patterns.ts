@@ -22,6 +22,8 @@ const isMcq = (q: QuestionTypeSpec) => /^mcq$/i.test(q.type.trim());
 const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const cents = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 const text = (v: number | null | undefined) => (v == null ? '' : String(cents(v)));
+/** Takes out what adding decimals leaves behind (0.1 + 0.2), and nothing that was saved. */
+const sum = (v: number) => Math.round(v * 1e6) / 1e6;
 /** As it was saved, for a box that is sent back. */
 const exact = (v: number | null | undefined) => (v == null ? '' : String(v));
 
@@ -76,15 +78,16 @@ export const emptyDraft = (unitCode: string): PatternDraft => ({ code: '', name:
 
 /** The marks of one row, the same number on screen, in the totals and in what is saved. */
 export function rowMarks(r: PatternRow): number | null {
-  if (r.saved && r.saved.count === r.count && r.saved.marksEach === r.marksEach) return cents(r.saved.marks);
-  const n = num(r.count), each = num(r.marksEach); return n == null || each == null ? null : cents(each * n);
+  const n = num(r.count), each = num(r.marksEach);
+  if (r.saved && n != null && each != null && n === num(r.saved.count) && each === num(r.saved.marksEach)) return r.saved.marks;       // 3.330 is still 3.33
+  return n == null || each == null ? null : cents(each * n);
 }
 /** The totals under the table while someone types: `mcq` without the written parts, the rest for the whole paper. */
 export function totalsOf(d: PatternDraft): { questions: number; marks: number | null; mcq: { questions: number; marks: number | null } } {
   const rows = d.rows.filter((r) => r.subjectCode || r.count); const marks = rows.map(rowMarks);
-  const mcq = { questions: rows.reduce((n, r) => n + (num(r.count) ?? 0), 0), marks: !rows.length || marks.includes(null) ? null : cents(marks.reduce<number>((n, m) => n + m!, 0)) };
+  const mcq = { questions: rows.reduce((n, r) => n + (num(r.count) ?? 0), 0), marks: !rows.length || marks.includes(null) ? null : sum(marks.reduce<number>((n, m) => n + m!, 0)) };
   const parts = d.parts.map((p) => num(p.marks));
-  return { mcq, questions: mcq.questions + d.parts.reduce((n, p) => n + (num(p.count) ?? 0), 0), marks: mcq.marks == null || parts.includes(null) ? null : cents(parts.reduce<number>((n, m) => n + m!, mcq.marks)) };
+  return { mcq, questions: mcq.questions + d.parts.reduce((n, p) => n + (num(p.count) ?? 0), 0), marks: mcq.marks == null || parts.includes(null) ? null : sum(parts.reduce<number>((n, m) => n + m!, mcq.marks)) };
 }
 /** What is wrong with the numbers of a part, or null. A part may leave its marks open. */
 export function partProblem(p: { type: string; count: string; marks: string }): string | null {

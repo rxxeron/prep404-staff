@@ -14,8 +14,8 @@ type Open = { kind: 'unit'; code: string | null } | { kind: 'pattern'; code: str
 
 /** Every unit of a university with its exam patterns: read them here, and change them where they stand. `university` null: the
  *  patterns that belong to no university. */
-export function UnitsAndPatterns({ token, university, blueprints, allCodes, subjects, busy, onSaveUnit, onSavePattern }: {
-  token: string; university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; subjects: SubjectItem[]; busy: boolean;
+export function UnitsAndPatterns({ token, university, blueprints, allCodes, unread = null, subjects, busy, onSaveUnit, onSavePattern }: {
+  token: string; university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; unread?: string | null; subjects: SubjectItem[]; busy: boolean;
   /** True when it was saved, so the form can close. */
   onSaveUnit: (unit: CatalogUnitItem | null, draft: UnitDraft) => Promise<boolean>;
   onSavePattern: (draft: PatternDraft) => Promise<boolean>;
@@ -26,7 +26,7 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, subj
   const units = university?.units ?? [];
 
   const editor = (start: PatternDraft, isNew: boolean) => (
-    <PatternEditor key={isNew ? `new-${start.unitCode}` : start.code} start={start} isNew={isNew} units={units} subjects={subjects} takenCodes={isNew ? allCodes : []} busy={busy}
+    <PatternEditor key={isNew ? `new-${start.unitCode}` : start.code} start={start} isNew={isNew} units={units} subjects={subjects} takenCodes={isNew ? allCodes.filter((c) => c !== unread) : []} busy={busy}
       onCancel={close} onSave={async (d) => { if (await onSavePattern(d)) close(); }} />
   );
   const patterns = (unit: string, list: BlueprintItem[]) => (
@@ -77,7 +77,7 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, subj
         );
       })}
       {open?.kind === 'unit' && open.code === null ? (
-        <UnitEditor unit={null} university={university.name} taken={units.map((u) => u.code.toUpperCase())} busy={busy} onCancel={close} onSave={async (d) => { if (await onSaveUnit(null, d)) close(); }} />
+        <UnitEditor unit={null} university={university.name} taken={units.filter((u) => u.code !== unread).map((u) => u.code.toUpperCase())} busy={busy} onCancel={close} onSave={async (d) => { if (await onSaveUnit(null, d)) close(); }} />
       ) : (
         <ConsoleButton variant="secondary" disabled={busy} onClick={() => setOpen({ kind: 'unit', code: null })}>+ Add a unit to {university.code}</ConsoleButton>
       )}
