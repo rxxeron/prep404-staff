@@ -14,19 +14,25 @@ type Open = { kind: 'unit'; code: string | null } | { kind: 'pattern'; code: str
 
 /** Every unit of a university with its exam patterns: read them here, and change them where they stand. `university` null: the
  *  patterns that belong to no university. */
-export function UnitsAndPatterns({ token, university, blueprints, allCodes, unread = null, subjects, busy, onSaveUnit, onSavePattern }: {
-  token: string; university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; unread?: string | null; subjects: SubjectItem[]; busy: boolean;
+export function UnitsAndPatterns({ token, university, blueprints, allCodes, unread = null, onForm, subjects, busy, onSaveUnit, onSavePattern }: {
+  token: string; university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; unread?: string | null;
+  /** A form was opened or closed: what `unread` allowed was only for the one before. */
+  onForm: () => void; subjects: SubjectItem[]; busy: boolean;
   /** True when it was saved, so the form can close. */
   onSaveUnit: (unit: CatalogUnitItem | null, draft: UnitDraft) => Promise<boolean>;
   onSavePattern: (draft: PatternDraft) => Promise<boolean>;
 }) {
-  const [open, setOpen] = useState<Open>(null);
+  const [open, show] = useState<Open>(null);
+  const setOpen = (next: Open) => { onForm(); show(next); };
   const close = () => setOpen(null);
+  /** Patterns whose milestones have changes nobody saved yet. */
+  const [arranging, setArranging] = useState<ReadonlySet<string>>(new Set());
+  const arrange = (code: string, on: boolean) => setArranging((was) => { const next = new Set(was); if (on) next.add(code); else next.delete(code); return next; });
   const nameOf = (code: string) => subjects.find((s) => s.code === code)?.name ?? code.replace(/_/g, ' ');
   const units = university?.units ?? [];
 
   const editor = (start: PatternDraft, isNew: boolean) => (
-    <PatternEditor key={isNew ? `new-${start.unitCode}` : start.code} start={start} isNew={isNew} units={units} subjects={subjects} takenCodes={isNew ? allCodes.filter((c) => c !== unread) : []} busy={busy}
+    <PatternEditor key={isNew ? `new-${start.unitCode}` : start.code} start={start} isNew={isNew} unitLocked={!isNew && arranging.has(start.code)} units={units} subjects={subjects} takenCodes={isNew ? allCodes.filter((c) => c !== unread) : []} busy={busy}
       onCancel={close} onSave={async (d) => { if (await onSavePattern(d)) close(); }} />
   );
   const patterns = (unit: string, list: BlueprintItem[]) => (
@@ -44,7 +50,7 @@ export function UnitsAndPatterns({ token, university, blueprints, allCodes, unre
             <ConsoleButton variant="secondary" aria-label={`Edit pattern ${b.name}`} disabled={busy} onClick={() => setOpen({ kind: 'pattern', code: b.code, unit })}>Edit</ConsoleButton>
           </div>
           <PatternTable blueprint={b} nameOf={nameOf} />
-          <MilestoneMap token={token} code={b.code} name={b.name} />
+          <MilestoneMap token={token} code={b.code} name={b.name} onUnsaved={(on) => arrange(b.code, on)} />
         </div>
         </React.Fragment>
       ); })}

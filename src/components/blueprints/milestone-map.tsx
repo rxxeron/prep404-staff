@@ -10,7 +10,7 @@ type Names = ReturnType<typeof topicNames>;
 const say = (err: unknown, otherwise: string) => (err instanceof Error ? err.message : otherwise);
 
 /** The milestones of one exam: the server proposes them, staff arrange and approve them. Learners see only an approved map. */
-export function MilestoneMap({ token, code, name }: { token: string; code: string; name: string }) {
+export function MilestoneMap({ token, code, name, onUnsaved }: { token: string; code: string; name: string; /** true while there are changes nobody saved */ onUnsaved?: (on: boolean) => void }) {
   const [map, setMap] = useState<MilestoneMapItem | null>(null);
   const [list, setList] = useState<Milestone[]>([]);
   const [names, setNames] = useState<Names>(new Map());
@@ -22,7 +22,7 @@ export function MilestoneMap({ token, code, name }: { token: string; code: strin
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const show = (m: MilestoneMapItem) => { setMap(m); setList(m.milestones); setChanged(m.draft); };
+  const show = (m: MilestoneMapItem) => { setMap(m); setList(m.milestones); setChanged(m.draft); onUnsaved?.(false); };
   const load = async () => {
     setOpen(true); setBusy(true); setProblem(null); setNotice(null);
     try {
@@ -30,7 +30,7 @@ export function MilestoneMap({ token, code, name }: { token: string; code: strin
       show(m); setNames(topicNames(tree)); setAll(m.milestones.flatMap((x) => x.topicIds));
     } catch (err) { setMap(null); setProblem(say(err, 'The milestones could not be loaded.')); } finally { setBusy(false); }
   };
-  const change = (next: Milestone[]) => { setList(next); setChanged(true); setProblem(null); setNotice(null); };
+  const change = (next: Milestone[]) => { setList(next); setChanged(true); setProblem(null); setNotice(null); onUnsaved?.(true); };
   const title = (i: number, lang: 'en' | 'bn', value: string) => change(list.map((m, k) => (k === i ? { ...m, title: { ...m.title, [lang]: value } } : m)));
   const save = async () => {
     const wrong = mapProblem(list); if (wrong) { setProblem(wrong); return; }
@@ -38,7 +38,7 @@ export function MilestoneMap({ token, code, name }: { token: string; code: strin
     try {
       const milestones = list.map((m) => ({ ...m, title: { en: m.title.en.trim(), bn: m.title.bn.trim() } }));
       const { version } = await StaffPortalApi.saveMilestoneMap(token, code, { version: map!.version, milestones });
-      setMap({ ...map!, version, milestones, draft: false }); setList(milestones); setChanged(false); setNotice('Saved. Learners get it once it is approved.');
+      setMap({ ...map!, version, milestones, draft: false }); setList(milestones); setChanged(false); onUnsaved?.(false); setNotice('Saved. Learners get it once it is approved.');
     } catch (err) { setProblem(say(err, 'It could not be saved.')); } finally { setBusy(false); }
   };
   const approve = async () => {
