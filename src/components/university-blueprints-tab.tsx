@@ -34,7 +34,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     setError(null);
     try {
@@ -44,23 +44,26 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
       setSubjects(subj.subjects);
       setListState('ready');
       setChosen((was) => (was === EVERYBODY || inst.institutions.some((i) => i.code === was) ? was : inst.institutions[0]?.code ?? ''));
+      return true;
     } catch (err) {
       setListState(afterFailure);
       setError(err instanceof Error ? err.message : 'The universities could not be loaded.');
+      return false;
     } finally {
       setLoading(false);
     }
   }, [token]);
   useEffect(() => { void load(); }, [load]);
 
-  /** Saves, says so, and shows what the server now has. False when it was refused: the form stays open with what was typed. */
+  /** Saves, says so, and shows what the server now has. False when it was refused or could not be read back: the form stays open with what was typed. */
   const save = async (what: string, work: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       await work();
-      await load();
+      // the page still has the old values: closing the form now would let the next edit write them back
+      if (!(await load())) { setError('It is saved, but the page could not show the new values. Press Reload before you change more.'); return false; }
       setNotice(what);
       return true;
     } catch (err) {
@@ -104,7 +107,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
             <ul className="max-h-[32rem] divide-y divide-[#F0EDE8] overflow-y-auto">
               {found.length === 0 && <li className="p-6 text-center text-sm text-[#7A736B]">{emptyMessage(listState, 'universities', 'No universities match this filter.')}</li>}
               {[...found.map((u) => ({ code: u.code, name: u.name, about: `${count(u.units.length, 'unit')} · ${count(patternsOf(u.code).length, 'pattern')}` })),
-                ...(q || !universities.length ? [] : [{ code: EVERYBODY, name: 'For all universities', about: count(patternsOf(null).length, 'pattern') }])].map((u) => (
+                ...(q || listState !== 'ready' ? [] : [{ code: EVERYBODY, name: 'For all universities', about: count(patternsOf(null).length, 'pattern') }])].map((u) => (
                 <li key={u.code}>
                   <button type="button" aria-pressed={chosen === u.code} onClick={() => choose(u.code)} className={`w-full px-4 py-3 text-left ${chosen === u.code ? 'bg-[#FFF4ED]' : 'hover:bg-[#F7F5F2]'}`}>
                     <span className="block text-sm font-bold text-[#1A1715]">{u.name}</span>

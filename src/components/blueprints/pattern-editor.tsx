@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { SubjectItem } from '../../lib/staff-api';
 import type { CatalogUnitItem } from '../../lib/staff-portal-api';
-import { problemOf, showMarks, totalsOf, type PatternDraft } from '../../lib/patterns';
+import { problemOf, rowMarks, showMarks, totalsOf, type PatternDraft } from '../../lib/patterns';
 import { ConsoleButton } from '../console-ui';
 import { CELL, Choice, Field } from './fields';
 
@@ -18,7 +18,6 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
   const row = (i: number, change: Partial<PatternDraft['rows'][number]>) => set({ rows: d.rows.map((r, k) => (k === i ? { ...r, ...change } : r)) });
   const part = (i: number, change: Partial<PatternDraft['parts'][number]>) => set({ parts: d.parts.map((r, k) => (k === i ? { ...r, ...change } : r)) });
   const total = totalsOf(d);
-  const marksOf = (r: PatternDraft['rows'][number]) => (r.marksEach.trim() && r.count.trim() ? showMarks(Number(r.marksEach) * Number(r.count)) : '–');
   const id = isNew ? 'new' : d.code;
 
   return (
@@ -53,7 +52,7 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
                 </select>
                 <input aria-label={`Questions in ${name}`} inputMode="numeric" value={r.count} onChange={(e) => row(i, { count: e.target.value })} className={CELL} />
                 <input aria-label={`Marks for each question in ${name}`} inputMode="decimal" value={r.marksEach} onChange={(e) => row(i, { marksEach: e.target.value })} className={CELL} />
-                <span className="text-right text-sm font-normal tabular-nums text-[#1A1715]">{marksOf(r)}</span>
+                <span className="text-right text-sm font-normal tabular-nums text-[#1A1715]">{showMarks(rowMarks(r))}</span>
                 <button type="button" aria-label={`Remove ${name}`} disabled={d.rows.length === 1} onClick={() => set({ rows: d.rows.filter((_, k) => k !== i) })}
                   className="h-10 rounded-lg text-lg text-rose-700 hover:bg-rose-50 disabled:opacity-30">×</button>
               </React.Fragment>
@@ -84,7 +83,9 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Time in minutes" inputMode="numeric" value={d.minutes} onChange={(e) => set({ minutes: e.target.value })} />
         <Field label="Marks off for a wrong answer" inputMode="decimal" value={d.negative} onChange={(e) => set({ negative: e.target.value })} hint="0 for none. Empty if the university doesn’t say." />
-        <label className="flex min-h-10 items-center gap-2 text-sm text-[#1A1715] sm:mt-5"><input type="checkbox" checked={d.calculator} onChange={(e) => set({ calculator: e.target.checked })} />Calculator allowed</label>
+        <Choice label="Calculator" value={d.calculator == null ? '' : d.calculator ? 'yes' : 'no'} onChange={(e) => set({ calculator: e.target.value === '' ? null : e.target.value === 'yes' })}>
+          <option value="">The university doesn’t say</option><option value="yes">Allowed</option><option value="no">Not allowed</option>
+        </Choice>
       </div>
       <label className="flex min-h-10 items-center gap-2 text-sm text-[#1A1715]"><input type="checkbox" checked={d.isActive} onChange={(e) => set({ isActive: e.target.checked })} />Learners can see and use this pattern</label>
 

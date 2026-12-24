@@ -42,7 +42,7 @@ test('every unit shows its patterns, with questions and marks per subject and fo
     ['English', '30', '2', '60'],
     ['PhysicsOnly 4 approved questions in the bank', '15', '2', '30'],
     ['Written essay', '1', '–', '10'],
-    ['Whole paper', '45', '', '100'],
+    ['Whole paper', '46', '', '100'],
   ]);
   assert.match(sds.textContent, /70 minutes · 0\.25 marks off for a wrong answer · No calculator/);
   assert.match(p.by('Unit Business School').textContent, /No exam pattern yet/);
@@ -76,7 +76,7 @@ test('an existing pattern opens filled in, adds up while you type, and is saved 
   assert.equal(cells.length % 5, 0);
   assert.deepEqual([p.by('Questions in English').value, p.by('Marks for each question in English').value, p.field('Time in minutes').value], ['30', '2', '70']);
   await p.fill(p.by('Marks for each question in Physics'), '1');
-  assert.match(form.textContent, /Whole paper45\s*85/);
+  assert.match(form.textContent, /Whole paper46\s*85/);
   await p.fill(p.by('Questions in Physics'), '');
   await p.submit(form); await p.settle();
   assert.match(p.text(), /between 1 and 100 questions/);
@@ -142,8 +142,40 @@ test('the numbers: marks come from the section, else from the whole paper, else 
   assert.deepEqual([factsOf(none).marks, factsOf(none).rules], [null, ['Time not set', 'Negative marks not stated']]);
   assert.deepEqual(payloadOf(draftOf(none), 'BRACU').sections, [{ subjectCode: 'english', count: 30 }, { subjectCode: 'physics', count: 15 }], 'unknown marks stay unknown');
   const d = draftOf(own);
-  assert.deepEqual(totalsOf(d), { questions: 45, marks: 60 });
+  assert.deepEqual(totalsOf(d), { mcq: { questions: 45, marks: 60 }, questions: 45, marks: 60 });
   assert.match(problemOf({ ...d, rows: [d.rows[0], d.rows[0]] }), /once/);
   assert.match(problemOf({ ...d, minutes: 'an hour' }), /minutes/);
   assert.equal(problemOf(d), null);
+});
+
+test('saving a pattern nobody changed sends back exactly what was saved', () => {
+  const b = pattern({ requirements: { durationMinutes: 62.5, negativeMark: 0.333 }, question_types: [{ type: 'mcq', count: 30, marks: 100, notes: 'four options' }, { type: 'essay', count: 1, notes: 'in English' }],
+    sections: [{ subjectCode: 'english', count: 30, marks: 100 }] });
+  const sent = payloadOf(draftOf(b), 'BRACU');
+  assert.deepEqual([sent.sections, sent.questionTypes, sent.requirements], [b.sections, b.question_types, b.requirements], 'no rounding, no lost notes, no calculator rule nobody stated');
+  assert.equal(factsOf(b).marks, null, 'the marks of the essay are not known, so neither is the total');
+  assert.deepEqual([totalsOf(draftOf(b)).marks, totalsOf(draftOf(b)).mcq.marks], [null, 100]);
+});
+
+test('sections without marks share what the others leave, and the total is the sum of the rows', () => {
+  const mixed = pattern({ question_types: [{ type: 'mcq', count: 50, marks: 100 }], sections: [{ subjectCode: 'english', count: 30, marks: 30 }, { subjectCode: 'physics', count: 20, marks: null }] });
+  assert.deepEqual([factsOf(mixed).rows.map((r) => r.marks), factsOf(mixed).marks], [[30, 70], 100]);
+  const d = { ...draftOf(mixed), rows: ['english', 'physics'].map((subjectCode) => ({ subjectCode, count: '1', marksEach: '0.335' })) };
+  const sent = payloadOf(d, 'BRACU'); assert.equal(sent.questionTypes[0].marks, sent.sections[0].marks + sent.sections[1].marks);
+});
+
+test('a number that is no number is refused, never dropped', async () => {
+  const d = draftOf(pattern()); const part = (over) => problemOf({ ...d, parts: [{ type: 'Essay', count: '1', marks: '', ...over }] });
+  assert.equal(part({}), null); assert.match(part({ count: 'two' }), /Essay: the number of questions/); assert.match(part({ marks: 'ten' }), /Essay: the marks/);
+  const cycle = { label: 'Spring 2027', semester: null, applicationsOpen: null, applicationsClose: null, examDate: null, applicationFeePaisa: 0, sourceUrl: 'https://www.bracu.ac.bd/a', requirements: {}, questionTypes: [{ type: 'mcq', count: 45, notes: 'x' }, { type: 'essay', count: 1 }] };
+  const p = await page({ institutions: [uni({ cycles: [cycle] })] }); await p.click(p.by('Edit Spring 2027')); const form = () => p.host.querySelector('form');
+  assert.equal(p.field('Fee in taka').value, '0', 'free is not the same as unknown');
+  await p.fill(p.by('Questions in part 2'), 'one'); await p.submit(form()); await p.settle(); assert.match(p.text(), /essay: the number of questions/); assert.equal(p.sent.length, 0);
+  await p.fill(p.by('Questions in part 2'), '2'); await p.fill(p.field('Fee in taka'), 'Infinity'); await p.submit(form()); await p.settle(); assert.match(p.text(), /must be numbers/);
+  await p.fill(p.field('Fee in taka'), '0'); await p.submit(form()); await p.settle();
+  assert.deepEqual([p.sent[0].body.applicationFeePaisa, p.sent[0].body.questionTypes], [0, [{ type: 'mcq', count: 45, notes: 'x' }, { type: 'essay', count: 2 }]]);
+});
+
+test('patterns for all universities can be reached before there is a university', async () => {
+  const p = await page({ institutions: [] }); await p.click(p.button('For all universities')); assert.ok(p.by('Edit pattern Daily exam'));
 });

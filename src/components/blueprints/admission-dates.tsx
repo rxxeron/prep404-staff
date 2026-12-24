@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { validateUniversityCycleSourceUrl, type AdmissionCycleItem, type CatalogInstitutionItem, type QuestionTypeSpec } from '../../lib/staff-portal-api';
 import { ConfirmDialog, ConsoleButton } from '../console-ui';
-import { partName } from '../../lib/patterns';
+import { partName, partProblem } from '../../lib/patterns';
 import { CELL, Field } from './fields';
 
 export interface CyclePayload {
@@ -12,7 +12,7 @@ export interface CyclePayload {
 }
 interface Draft {
   label: string; semester: string; open: string; close: string; exam: string; fee: string; source: string; ssc: string; hsc: string; both: string; notes: string;
-  parts: { type: string; count: string; marks: string }[]; otherRules: Record<string, unknown>;
+  parts: { type: string; count: string; marks: string; notes?: string }[]; otherRules: Record<string, unknown>;
 }
 const day = (v?: string | null) => (v ? String(v).slice(0, 10) : '');
 const str = (v: unknown) => (v == null || v === '' ? '' : String(v));
@@ -22,10 +22,12 @@ function draftOf(c: AdmissionCycleItem | null, website: string | null): Draft {
   const { minSscGpa, minHscGpa, minCombinedGpa, notes, ...otherRules } = (c?.requirements ?? {}) as Record<string, unknown>;
   return {
     label: c?.label ?? '', semester: c?.semester ?? '', open: day(c?.applicationsOpen), close: day(c?.applicationsClose), exam: day(c?.examDate),
-    fee: c?.applicationFeePaisa ? String(c.applicationFeePaisa / 100) : '', source: c?.sourceUrl ?? website ?? '', ssc: str(minSscGpa), hsc: str(minHscGpa), both: str(minCombinedGpa), notes: str(notes),
-    parts: (c?.questionTypes ?? []).map((q) => ({ type: q.type, count: str(q.count), marks: str(q.marks) })), otherRules,
+    fee: c?.applicationFeePaisa != null ? String(c.applicationFeePaisa / 100) : '', source: c?.sourceUrl ?? website ?? '', ssc: str(minSscGpa), hsc: str(minHscGpa), both: str(minCombinedGpa), notes: str(notes),
+    parts: (c?.questionTypes ?? []).map((q) => ({ type: q.type, count: str(q.count), marks: str(q.marks), ...(q.notes ? { notes: q.notes } : {}) })), otherRules,
   };
 }
+/** A row nobody typed in is left out; everything else has to be right. */
+const filled = (p: Draft['parts'][number]) => !!(p.type.trim() || p.count.trim() || p.marks.trim());
 function payloadOf(d: Draft): CyclePayload {
   const n = (v: string) => (v.trim() === '' ? undefined : Number(v));
   const rules = { minSscGpa: n(d.ssc), minHscGpa: n(d.hsc), minCombinedGpa: n(d.both), notes: d.notes.trim() || undefined };
@@ -33,14 +35,15 @@ function payloadOf(d: Draft): CyclePayload {
     label: d.label.trim(), semester: d.semester.trim() || undefined, applicationsOpen: d.open || undefined, applicationsClose: d.close || undefined, examDate: d.exam || undefined,
     applicationFeePaisa: n(d.fee) == null ? undefined : Math.round(n(d.fee)! * 100), sourceUrl: d.source.trim(),
     requirements: { ...d.otherRules, ...Object.fromEntries(Object.entries(rules).filter(([, v]) => v !== undefined)) },
-    questionTypes: d.parts.filter((p) => p.type.trim() && Number(p.count) > 0).map((p) => ({ type: p.type.trim(), count: Number(p.count), ...(p.marks.trim() ? { marks: Number(p.marks) } : {}) })),
+    questionTypes: d.parts.filter(filled).map((p) => ({ type: p.type.trim(), count: Number(p.count), ...(p.marks.trim() ? { marks: Number(p.marks) } : {}), ...(p.notes ? { notes: p.notes } : {}) })),
   };
 }
 function problemOf(d: Draft): string | null {
   if (d.label.trim().length < 3) return 'Give this admission a name, like Spring 2027.';
   if (!validateUniversityCycleSourceUrl(d.source)) return 'Add the university’s own page with these dates. The address ends in .edu, .edu.bd or .ac.bd.';
   if (d.open && d.close && d.close < d.open) return 'Applications cannot close before they open.';
-  if ([d.fee, d.ssc, d.hsc, d.both].some((v) => v.trim() && !(Number(v) >= 0))) return 'The fee and the GPAs must be numbers.';
+  if ([d.fee, d.ssc, d.hsc, d.both].some((v) => v.trim() && !(Number.isFinite(Number(v)) && Number(v) >= 0))) return 'The fee and the GPAs must be numbers.';
+  for (const p of d.parts.filter(filled)) { if (!p.type.trim()) return 'Name every part of the test, or remove it.'; const wrong = partProblem(p); if (wrong) return wrong; }
   return null;
 }
 

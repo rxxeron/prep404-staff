@@ -2,15 +2,17 @@
 // made of plain text fields; nothing the server knows about a paper is lost when only one field changes.
 import type { BlueprintItem, QuestionTypeSpec } from './staff-portal-api';
 
-export interface PatternRow { subjectCode: string; count: string; marksEach: string }
+/** `saved`: the section's marks as the server has them, with the numbers they belong to. The boxes show rounded numbers. */
+export interface PatternRow { subjectCode: string; count: string; marksEach: string; saved?: { count: string; marksEach: string; marks: number } }
 /** `was`: the name the server has, such as written_essay; it stays unless someone types another one. */
-export interface PartRow { type: string; was?: string; count: string; marks: string }
+export interface PartRow { type: string; was?: string; count: string; marks: string; notes?: string }
 export interface PatternDraft {
   code: string; name: string; unitCode: string; description: string; semester: string; isActive: boolean;
-  minutes: string; negative: string; calculator: boolean;
+  /** `calculator` is null while the university has not said. */
+  minutes: string; negative: string; calculator: boolean | null;
   rows: PatternRow[]; parts: PartRow[];
   /** What this form does not show, kept as it was. */
-  otherRules: Record<string, unknown>;
+  otherRules: Record<string, unknown>; mcqNotes?: string;
 }
 
 /** 'written_essay' as staff would write it. */
@@ -18,13 +20,19 @@ export const partName = (type: string) => { const t = type.replace(/_/g, ' ').tr
 
 const isMcq = (q: QuestionTypeSpec) => /^mcq$/i.test(q.type.trim());
 const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const text = (v: number | null | undefined) => (v == null ? '' : String(Math.round(v * 100) / 100));
+const cents = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+const text = (v: number | null | undefined) => (v == null ? '' : String(cents(v)));
+/** As it was saved, for a box that is sent back. */
+const exact = (v: number | null | undefined) => (v == null ? '' : String(v));
 
-/** Marks of the whole paper stand for each section when no section has its own (50 questions, 100 marks: 2 each). */
+/** Marks of the whole paper stand for the sections that have none of their own: what the others leave, shared by question. */
 function evenMarks(b: Pick<BlueprintItem, 'question_types' | 'sections'>): number | null {
   const mcq = (b.question_types ?? []).find(isMcq);
   const questions = b.sections.reduce((n, s) => n + s.count, 0);
-  return mcq?.marks && mcq.count === questions ? mcq.marks / mcq.count : null;
+  if (!mcq?.marks || mcq.count !== questions) return null;
+  const open = b.sections.filter((s) => s.marks == null).reduce((n, s) => n + s.count, 0);
+  const left = mcq.marks - b.sections.reduce((n, s) => n + Number(s.marks ?? 0), 0);
+  return open && left > 0 ? left / open : null;
 }
 
 export interface PatternFacts { rows: { subjectCode: string; count: number; marksEach: number | null; marks: number | null }[]; questions: number; marks: number | null; parts: QuestionTypeSpec[]; rules: string[] }
@@ -41,8 +49,8 @@ export function factsOf(b: BlueprintItem): PatternFacts {
   const minutes = Number(r.durationMinutes) || null; const negative = r.negativeMark == null ? null : Math.abs(Number(r.negativeMark));
   return {
     rows, parts,
-    questions: rows.reduce((n, x) => n + x.count, 0),
-    marks: rows.some((x) => x.marks == null) ? null : rows.reduce((n, x) => n + x.marks!, 0) + parts.reduce((n, p) => n + (p.marks ?? 0), 0),
+    questions: rows.reduce((n, x) => n + x.count, 0) + parts.reduce((n, p) => n + p.count, 0),
+    marks: rows.some((x) => x.marks == null) || parts.some((p) => p.marks == null) ? null : rows.reduce((n, x) => n + x.marks!, 0) + parts.reduce((n, p) => n + (p.marks ?? 0), 0),
     rules: [
       minutes ? `${minutes} minutes` : 'Time not set',
       negative == null ? 'Negative marks not stated' : negative > 0 ? `${text(negative)} marks off for a wrong answer` : 'No negative marks',
@@ -54,26 +62,36 @@ export const showMarks = (v: number | null) => (v == null ? '–' : text(v));
 
 export function draftOf(b: BlueprintItem): PatternDraft {
   const { durationMinutes, negativeMark, calculatorAllowed, ...otherRules } = (b.requirements ?? {}) as Record<string, any>;
-  const f = factsOf(b);
+  const f = factsOf(b); const mcq = (b.question_types ?? []).find(isMcq);
   return {
     code: b.code, name: b.name, unitCode: b.unit_code ?? '', description: b.description ?? '', semester: b.semester ?? '', isActive: b.is_active,
-    minutes: text(Number(durationMinutes) || null), negative: negativeMark == null ? '' : text(Math.abs(Number(negativeMark))), calculator: calculatorAllowed === true,
-    rows: f.rows.map((x) => ({ subjectCode: x.subjectCode, count: String(x.count), marksEach: text(x.marksEach) })),
-    parts: f.parts.map((p) => ({ type: partName(p.type), was: p.type, count: text(p.count), marks: text(p.marks) })),
-    otherRules,
+    minutes: exact(Number(durationMinutes) || null), negative: negativeMark == null ? '' : exact(Math.abs(Number(negativeMark))), calculator: typeof calculatorAllowed === 'boolean' ? calculatorAllowed : null,
+    rows: f.rows.map((x) => { const shown = { count: String(x.count), marksEach: text(x.marksEach) }; return { subjectCode: x.subjectCode, ...shown, ...(x.marks == null ? {} : { saved: { ...shown, marks: x.marks } }) }; }),
+    parts: f.parts.map((p) => ({ type: partName(p.type), was: p.type, count: exact(p.count), marks: exact(p.marks), ...(p.notes ? { notes: p.notes } : {}) })),
+    otherRules, ...(mcq?.notes ? { mcqNotes: mcq.notes } : {}),
   };
 }
-export const emptyDraft = (unitCode: string): PatternDraft => ({ code: '', name: '', unitCode, description: '', semester: '', isActive: true, minutes: '', negative: '', calculator: false,
+export const emptyDraft = (unitCode: string): PatternDraft => ({ code: '', name: '', unitCode, description: '', semester: '', isActive: true, minutes: '', negative: '', calculator: null,
   rows: [{ subjectCode: '', count: '', marksEach: '' }], parts: [], otherRules: {} });
 
-/** The totals under the table while someone types. */
-export function totalsOf(d: PatternDraft): { questions: number; marks: number | null } {
-  const rows = d.rows.filter((r) => r.subjectCode || r.count);
-  return {
-    questions: rows.reduce((n, r) => n + (num(r.count) ?? 0), 0),
-    marks: !rows.length || rows.some((r) => num(r.marksEach) == null) ? null
-      : Math.round((rows.reduce((n, r) => n + num(r.marksEach)! * (num(r.count) ?? 0), 0) + d.parts.reduce((n, p) => n + (num(p.marks) ?? 0), 0)) * 100) / 100,
-  };
+/** The marks of one row, the same number on screen, in the totals and in what is saved. */
+export function rowMarks(r: PatternRow): number | null {
+  if (r.saved && r.saved.count === r.count && r.saved.marksEach === r.marksEach) return cents(r.saved.marks);
+  const n = num(r.count), each = num(r.marksEach); return n == null || each == null ? null : cents(each * n);
+}
+/** The totals under the table while someone types: `mcq` without the written parts, the rest for the whole paper. */
+export function totalsOf(d: PatternDraft): { questions: number; marks: number | null; mcq: { questions: number; marks: number | null } } {
+  const rows = d.rows.filter((r) => r.subjectCode || r.count); const marks = rows.map(rowMarks);
+  const mcq = { questions: rows.reduce((n, r) => n + (num(r.count) ?? 0), 0), marks: !rows.length || marks.includes(null) ? null : cents(marks.reduce<number>((n, m) => n + m!, 0)) };
+  const parts = d.parts.map((p) => num(p.marks));
+  return { mcq, questions: mcq.questions + d.parts.reduce((n, p) => n + (num(p.count) ?? 0), 0), marks: mcq.marks == null || parts.includes(null) ? null : cents(parts.reduce<number>((n, m) => n + m!, mcq.marks)) };
+}
+/** What is wrong with the numbers of a part, or null. A part may leave its marks open. */
+export function partProblem(p: { type: string; count: string; marks: string }): string | null {
+  const n = num(p.count), m = num(p.marks);
+  if (n == null || !Number.isInteger(n) || n < 1) return `${p.type.trim()}: the number of questions must be 1 or more.`;
+  if (p.marks.trim() && (m == null || m < 0)) return `${p.type.trim()}: the marks must be a number, or empty if they are not known.`;
+  return null;
 }
 
 /** The first thing to put right, in words, or null. */
@@ -90,8 +108,9 @@ export function problemOf(d: PatternDraft, taken: string[] = []): string | null 
     if (r.marksEach.trim() && (m == null || m <= 0)) return 'Marks for each question must be more than 0.';
   }
   if (new Set(d.rows.map((r) => r.subjectCode)).size !== d.rows.length) return 'A subject can be in the pattern once. Put its questions in one row.';
-  if (totalsOf(d).questions > 300) return 'A paper has at most 300 questions.';
+  if (totalsOf(d).mcq.questions > 300) return 'A paper has at most 300 questions.';
   if (d.parts.some((p) => !p.type.trim())) return 'Name every written part, or remove it.';
+  for (const p of d.parts) { const wrong = partProblem(p); if (wrong) return wrong; }
   const min = num(d.minutes);
   if (d.minutes.trim() && (min == null || min < 1 || min > 600)) return 'The time is in minutes, from 1 to 600.';
   const neg = num(d.negative);
@@ -100,16 +119,16 @@ export function problemOf(d: PatternDraft, taken: string[] = []): string | null 
 }
 
 export function payloadOf(d: PatternDraft, institutionCode: string | null) {
-  const t = totalsOf(d); const partMarks = d.parts.reduce((n, p) => n + (num(p.marks) ?? 0), 0);
+  const { mcq } = totalsOf(d);
   return {
     name: d.name.trim(), description: d.description.trim() || undefined, semester: d.semester.trim() || undefined, isActive: d.isActive,
     // the server knows a pattern's university by its unit; one without a unit is for everybody
     ...(institutionCode && d.unitCode ? { institutionCode, unitCode: d.unitCode } : {}),
-    requirements: { ...d.otherRules, ...(num(d.minutes) == null ? {} : { durationMinutes: num(d.minutes) }), ...(num(d.negative) == null ? {} : { negativeMark: num(d.negative) }), calculatorAllowed: d.calculator },
+    requirements: { ...d.otherRules, ...(num(d.minutes) == null ? {} : { durationMinutes: num(d.minutes) }), ...(num(d.negative) == null ? {} : { negativeMark: num(d.negative) }), ...(d.calculator == null ? {} : { calculatorAllowed: d.calculator }) },
     questionTypes: [
-      { type: 'mcq', count: t.questions, ...(t.marks == null ? {} : { marks: Math.round((t.marks - partMarks) * 100) / 100 }) },
-      ...d.parts.map((p) => ({ type: p.was && p.type.trim() === partName(p.was) ? p.was : p.type.trim(), count: num(p.count) ?? 0, ...(num(p.marks) == null ? {} : { marks: num(p.marks)! }) })),
+      { type: 'mcq', count: mcq.questions, ...(mcq.marks == null ? {} : { marks: mcq.marks }), ...(d.mcqNotes ? { notes: d.mcqNotes } : {}) },
+      ...d.parts.map((p) => ({ type: p.was && p.type.trim() === partName(p.was) ? p.was : p.type.trim(), count: num(p.count)!, ...(num(p.marks) == null ? {} : { marks: num(p.marks)! }), ...(p.notes ? { notes: p.notes } : {}) })),
     ],
-    sections: d.rows.map((r) => ({ subjectCode: r.subjectCode, count: num(r.count)!, ...(num(r.marksEach) == null ? {} : { marks: Math.round(num(r.marksEach)! * num(r.count)! * 100) / 100 }) })),
+    sections: d.rows.map((r) => ({ subjectCode: r.subjectCode, count: num(r.count)!, ...(rowMarks(r) == null ? {} : { marks: rowMarks(r)! }) })),
   };
 }
