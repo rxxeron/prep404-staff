@@ -65,9 +65,9 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
     try {
       await work();
       // the page still has the old values: closing the form now would let the next edit write them back
-      if (!(await load())) { setUnread(code); setError('It is saved, but the page could not show the new values. Press Reload before you change more.'); return false; }
+      if (!(await load())) { if (code !== null) setUnread(code); setError('It is saved, but the page could not show the new values. Press Reload before you change more.'); return false; }
       setNotice(what);
-      setUnread(null);
+      setUnread((was) => (was === code ? null : was)); // another save says nothing about the form that is still open
       return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'It could not be saved.');
@@ -81,7 +81,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
   const patternsOf = (code: string | null) => blueprints.filter((b) => (b.institution_code ?? null) === code);
   const q = search.trim().toLowerCase();
   const found = universities.filter((u) => !q || u.name.toLowerCase().includes(q) || u.code.toLowerCase().includes(q));
-  const choose = (code: string) => { setChosen(code); setNotice(null); setError(null); };
+  const choose = (code: string) => { setChosen(code); setNotice(null); setError(null); setUnread(null); };
 
   return (
     <div className="space-y-5">
@@ -127,13 +127,13 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
           {chosen === EVERYBODY ? (
             <>
               <h2 className="font-display text-lg font-extrabold text-[#1A1715]">For all universities</h2>
-              <UnitsAndPatterns unread={unread} key={EVERYBODY} university={null} blueprints={patternsOf(null)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
+              <UnitsAndPatterns token={token} unread={unread} onForm={() => setUnread(null)} key={EVERYBODY} university={null} blueprints={patternsOf(null)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
                 onSaveUnit={async () => false} onSavePattern={(d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertBlueprint(token, d.code.trim(), payloadOf(d, null)), d.code.trim())} />
             </>
           ) : university ? (
             <>
               <h2 className="font-display text-lg font-extrabold text-[#1A1715]">{university.name} ({university.code})</h2>
-              <UnitsAndPatterns unread={unread} key={university.code} university={university} blueprints={patternsOf(university.code)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
+              <UnitsAndPatterns token={token} unread={unread} onForm={() => setUnread(null)} key={university.code} university={university} blueprints={patternsOf(university.code)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
                 onSaveUnit={(unit, d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertCatalogUnit(token, university.code, d.code.trim(), {
                   name: d.name.trim(), examFormat: unit?.examFormat ?? {}, examDate: d.examDate || undefined, examDateSource: d.examDateSource.trim() || undefined, isActive: d.isActive }), d.code.trim())}
                 onSavePattern={(d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertBlueprint(token, d.code.trim(), payloadOf(d, university.code)), d.code.trim())} />

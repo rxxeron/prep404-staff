@@ -87,7 +87,30 @@ test('an existing pattern opens filled in, adds up while you type, and is saved 
     name: 'BRACU Engineering', isActive: true, institutionCode: 'BRACU', unitCode: 'SDS',
     requirements: { writtenEssayIncluded: true, durationMinutes: 70, negativeMark: 0.25, calculatorAllowed: false },
     questionTypes: [{ type: 'mcq', count: 50, marks: 80 }, { type: 'written_essay', count: 1, marks: 10 }],
-    sections: [{ subjectCode: 'english', count: 30, marks: 60 }, { subjectCode: 'physics', count: 20, marks: 20 }] } }]);
+    sections: [{ subjectCode: 'english', count: 30 }, { subjectCode: 'physics', count: 20, marks: 20 }] } }], 'English has no marks of its own on the server, and nobody gave it any');
+});
+
+test('semester and description can be written and changed', async () => {
+  const p = await page({ items: [pattern({ semester: 'Fall 2026', description: 'Old words' })] });
+  await p.click(p.by('Edit pattern BRACU Engineering'));
+  assert.deepEqual([p.field('Semester').value, p.field('Description').value], ['Fall 2026', 'Old words']);
+  await p.fill(p.field('Semester'), 'Spring 2027'); await p.fill(p.field('Description'), 'New words');
+  await p.submit(p.by('Edit BRACU Engineering')); await p.settle();
+  assert.deepEqual([p.sent[0].body.semester, p.sent[0].body.description], ['Spring 2027', 'New words']);
+});
+
+test('milestones somebody is arranging are still there after the pattern or its unit was opened and closed', async () => {
+  const p = await page(); const data = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes('/curriculum/') ? answer({ tree: [{ name: 'Physics', chapters: [{ name: 'Motion', topics: [{ id: 1, name: 'Speed' }] }] }] })
+    : String(url).includes('milestone-maps/') ? answer({ blueprintCode: 'bracu-cse', version: 1, approvedVersion: 1, draft: false, milestones: [{ id: '1-1', title: { en: 'Motion', bn: 'গতি' }, topicIds: [1] }] }) : data(url, init));
+  await p.click(p.by('Milestones of BRACU Engineering')); await p.fill(p.by('Milestone of Speed'), '');
+  for (const edit of ['Edit pattern BRACU Engineering', 'Edit unit School of Data and Sciences']) {
+    await p.click(p.by(edit)); assert.ok(p.by('Milestone of Speed').closest('[hidden]'), 'out of sight behind the form');
+    await p.click([...p.host.querySelectorAll('form button')].find((b) => b.textContent === 'Cancel'));
+    assert.equal(p.by('Milestone of Speed').value, ''); assert.equal(p.by('Milestone of Speed').closest('[hidden]'), null);
+  }
+  await p.click(p.by('Edit pattern BRACU Engineering')); assert.equal(p.field('Unit').disabled, true, 'moving it would lose them'); assert.match(p.text(), /Save them first/);
+  await p.click([...p.host.querySelectorAll('form button')].find((b) => b.textContent === 'Cancel'));
 });
 
 test('a refusal is shown and nothing typed is lost', async () => {
@@ -157,6 +180,9 @@ test('saving a pattern nobody changed sends back exactly what was saved', () => 
   assert.deepEqual([totalsOf(draftOf(b)).marks, totalsOf(draftOf(b)).mcq.marks], [null, 100.333]);
   const same = draftOf(b); same.rows[0].marksEach = '3.340'; assert.equal(payloadOf(same, 'BRACU').sections[0].marks, 100.333, 'the same number typed again');
   same.rows[0].marksEach = '3'; assert.equal(payloadOf(same, 'BRACU').sections[0].marks, 90);
+  // 100 marks for 30 questions, and no marks per section: a third of 100 is only for the screen
+  const thirds = pattern({ question_types: [{ type: 'mcq', count: 30, marks: 100 }], sections: ['english', 'physics', 'biology'].map((subjectCode) => ({ subjectCode, count: 10, marks: null })) });
+  const kept = payloadOf(draftOf(thirds), 'BRACU'); assert.equal(kept.questionTypes[0].marks, 100); assert.deepEqual(kept.sections.map((s) => 'marks' in s), [false, false, false]);
 });
 
 test('sections without marks share what the others leave, and the total is the sum of the rows', () => {
@@ -190,4 +216,16 @@ test('saved, but the page could not be read again: after a reload the same form 
   down = true; await p.submit(p.by('New exam pattern')); await p.settle(); assert.match(p.text(), /It is saved, but the page could not show/); assert.ok(p.button('For all universities'), 'the old list can still be used');
   down = false; await p.click(p.button('Reload')); await p.fill(p.field('Name'), 'BBA 2'); await p.submit(p.by('New exam pattern')); await p.settle();
   assert.doesNotMatch(p.text(), /already used/); assert.deepEqual(p.sent.map((s) => s.body.name), ['BBA', 'BBA 2']);
+});
+
+test('only the form that was saved may use its code again, and another save in between does not take that away', async () => {
+  const p = await page(); const real = globalThis.fetch; let down = false; const saved = () => p.sent.filter((s) => s.path.startsWith('blueprints/')).map((s) => pattern({ code: s.path.split('/')[1], name: s.body.name, unit_code: 'BBS' }));
+  globalThis.fetch = async (input, init) => (down && !init?.method ? new Response('{}', { status: 500 }) : !init?.method && String(input).includes('/blueprints') ? answer({ items: [pattern(), ...saved()] }) : real(input, init));
+  const add = async (unit) => { await p.click([...p.by(unit).querySelectorAll('button')].find((b) => b.textContent.includes('Add an exam pattern'))); await p.fill(p.field('Name'), 'BBA'); await p.fill(p.field('Code'), 'bracu-bba-2'); await p.fill(p.by('Subject in row 1'), 'english'); await p.fill(p.by('Questions in English'), '40'); };
+  await add('Unit Business School'); down = true; await p.submit(p.by('New exam pattern')); await p.settle();
+  down = false; await p.click(p.button('Edit BRACU')); await p.submit(p.by('Edit BRACU')); await p.settle(); assert.match(p.text(), /Saved BRAC University/);
+  await p.submit(p.by('New exam pattern')); await p.settle(); assert.equal(saved().length, 2, 'the same form saves again');
+  await add('Unit Business School'); down = true; await p.fill(p.field('Code'), 'bracu-bba-3'); await p.submit(p.by('New exam pattern')); await p.settle(); down = false; await p.click(p.button('Reload'));
+  await p.click([...p.by('New exam pattern').querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+  await add('Unit Business School'); await p.fill(p.field('Code'), 'bracu-bba-3'); await p.submit(p.by('New exam pattern')); await p.settle(); assert.match(p.text(), /already used/); assert.equal(saved().length, 3);
 });

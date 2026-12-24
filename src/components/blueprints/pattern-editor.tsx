@@ -8,8 +8,10 @@ import { ConsoleButton } from '../console-ui';
 import { CELL, Choice, Field } from './fields';
 
 /** Adds or changes one pattern. The table works out the marks while you type. */
-export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy, onSave, onCancel }: {
-  start: PatternDraft; isNew: boolean; units: CatalogUnitItem[]; subjects: SubjectItem[]; takenCodes: string[]; busy: boolean;
+export function PatternEditor({ start, isNew, unitLocked = false, units, subjects, takenCodes, busy, onSave, onCancel }: {
+  start: PatternDraft; isNew: boolean;
+  /** Its milestones have unsaved changes, and moving it to another unit would lose them. */
+  unitLocked?: boolean; units: CatalogUnitItem[]; subjects: SubjectItem[]; takenCodes: string[]; busy: boolean;
   onSave: (draft: PatternDraft) => void; onCancel: () => void;
 }) {
   const [d, setDraft] = useState(start);
@@ -32,10 +34,15 @@ export function PatternEditor({ start, isNew, units, subjects, takenCodes, busy,
         <Field label="Code" value={d.code} disabled={!isNew} onChange={(e) => set({ code: e.target.value.toLowerCase() })} maxLength={63}
           hint={isNew ? 'Small letters, digits and dashes, like nsu-seps. It cannot be changed later.' : 'Exams use this code, so it stays.'} />
         {units.length > 0 && (
-          <Choice label="Unit" value={d.unitCode} onChange={(e) => set({ unitCode: e.target.value })}>
-            {units.map((u) => <option key={u.code} value={u.code}>{u.name} ({u.code})</option>)}
-          </Choice>
+          <div>
+            <Choice label="Unit" value={d.unitCode} disabled={unitLocked} onChange={(e) => set({ unitCode: e.target.value })}>
+              {units.map((u) => <option key={u.code} value={u.code}>{u.name} ({u.code})</option>)}
+            </Choice>
+            {unitLocked && <p className="mt-1 text-xs leading-relaxed text-[#7A736B]">Its milestones have changes that are not saved. Save them first, then you can move the pattern.</p>}
+          </div>
         )}
+        <Field label="Semester" value={d.semester} onChange={(e) => set({ semester: e.target.value })} maxLength={40} hint="Only if the pattern is for one intake, like Spring 2027." />
+        <Field label="Description" className="sm:col-span-2" value={d.description} onChange={(e) => set({ description: e.target.value })} maxLength={1000} />
       </div>
 
       <div>

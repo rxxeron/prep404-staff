@@ -1,3 +1,4 @@
+import type { CurriculumTree, Milestone, MilestoneMapItem } from './milestones';
 export type StaffModulePermission =
   | 'questions'
   | 'blueprints'
@@ -465,6 +466,17 @@ export const StaffPortalApi = {
 
   listBlueprints: (token: string) =>
     portalReq<{ items: BlueprintItem[] }>(token, '/api/v2/management/blueprints'),
+
+  getCurriculumTree: async (): Promise<CurriculumTree> => {
+    const res = await fetch(`${API_BASE}/api/v2/curriculum/tree`);
+    if (!res.ok) throw new Error('The topic names could not be loaded.');
+    return res.json() as Promise<CurriculumTree>;
+  },
+  getMilestoneMap: (token: string, code: string) => portalReq<MilestoneMapItem>(token, `/api/v2/management/milestone-maps/${encodeURIComponent(code)}`),
+  saveMilestoneMap: (token: string, code: string, payload: { version: number; milestones: Milestone[] }) =>
+    portalReq<{ version: number }>(token, `/api/v2/management/milestone-maps/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  approveMilestoneMap: (token: string, code: string, version: number) =>
+    portalReq<{ approvedVersion: number }>(token, `/api/v2/management/milestone-maps/${encodeURIComponent(code)}/approve`, { method: 'POST', body: JSON.stringify({ version }) }),
 
   upsertBlueprint: (
     token: string,

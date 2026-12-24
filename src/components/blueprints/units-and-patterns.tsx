@@ -5,6 +5,7 @@ import type { SubjectItem } from '../../lib/staff-api';
 import type { BlueprintItem, CatalogInstitutionItem, CatalogUnitItem } from '../../lib/staff-portal-api';
 import { draftOf, emptyDraft, type PatternDraft } from '../../lib/patterns';
 import { ConsoleBadge, ConsoleButton } from '../console-ui';
+import { MilestoneMap } from './milestone-map';
 import { PatternEditor } from './pattern-editor';
 import { PatternTable } from './pattern-table';
 import { UnitEditor, type UnitDraft } from './unit-editor';
@@ -13,25 +14,34 @@ type Open = { kind: 'unit'; code: string | null } | { kind: 'pattern'; code: str
 
 /** Every unit of a university with its exam patterns: read them here, and change them where they stand. `university` null: the
  *  patterns that belong to no university. */
-export function UnitsAndPatterns({ university, blueprints, allCodes, unread = null, subjects, busy, onSaveUnit, onSavePattern }: {
-  university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; unread?: string | null; subjects: SubjectItem[]; busy: boolean;
+export function UnitsAndPatterns({ token, university, blueprints, allCodes, unread = null, onForm, subjects, busy, onSaveUnit, onSavePattern }: {
+  token: string; university: CatalogInstitutionItem | null; blueprints: BlueprintItem[]; allCodes: string[]; unread?: string | null;
+  /** A form was opened or closed: what `unread` allowed was only for the one before. */
+  onForm: () => void; subjects: SubjectItem[]; busy: boolean;
   /** True when it was saved, so the form can close. */
   onSaveUnit: (unit: CatalogUnitItem | null, draft: UnitDraft) => Promise<boolean>;
   onSavePattern: (draft: PatternDraft) => Promise<boolean>;
 }) {
-  const [open, setOpen] = useState<Open>(null);
+  const [open, show] = useState<Open>(null);
+  const setOpen = (next: Open) => { onForm(); show(next); };
   const close = () => setOpen(null);
+  /** Patterns whose milestones have changes nobody saved yet. */
+  const [arranging, setArranging] = useState<ReadonlySet<string>>(new Set());
+  const arrange = (code: string, on: boolean) => setArranging((was) => { const next = new Set(was); if (on) next.add(code); else next.delete(code); return next; });
   const nameOf = (code: string) => subjects.find((s) => s.code === code)?.name ?? code.replace(/_/g, ' ');
   const units = university?.units ?? [];
 
   const editor = (start: PatternDraft, isNew: boolean) => (
-    <PatternEditor key={isNew ? `new-${start.unitCode}` : start.code} start={start} isNew={isNew} units={units} subjects={subjects} takenCodes={isNew ? allCodes.filter((c) => c !== unread) : []} busy={busy}
+    <PatternEditor key={isNew ? `new-${start.unitCode}` : start.code} start={start} isNew={isNew} unitLocked={!isNew && arranging.has(start.code)} units={units} subjects={subjects} takenCodes={isNew ? allCodes.filter((c) => c !== unread) : []} busy={busy}
       onCancel={close} onSave={async (d) => { if (await onSavePattern(d)) close(); }} />
   );
   const patterns = (unit: string, list: BlueprintItem[]) => (
     <div className="space-y-4">
-      {list.map((b) => (open?.kind === 'pattern' && open.code === b.code ? editor(draftOf(b), false) : (
-        <div key={b.code} className="rounded-xl bg-[#FAF8F5] p-4">
+      {list.map((b) => { const editing = open?.kind === 'pattern' && open.code === b.code; return (
+        // hidden, not taken away, while its form is open: milestones somebody is arranging would be lost
+        <React.Fragment key={b.code}>
+        {editing && editor(draftOf(b), false)}
+        <div hidden={editing} className="rounded-xl bg-[#FAF8F5] p-4">
           <div className="mb-2 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h4 className="font-bold text-[#1A1715]">{b.name}</h4>
@@ -40,8 +50,10 @@ export function UnitsAndPatterns({ university, blueprints, allCodes, unread = nu
             <ConsoleButton variant="secondary" aria-label={`Edit pattern ${b.name}`} disabled={busy} onClick={() => setOpen({ kind: 'pattern', code: b.code, unit })}>Edit</ConsoleButton>
           </div>
           <PatternTable blueprint={b} nameOf={nameOf} />
+          <MilestoneMap token={token} code={b.code} name={b.name} onUnsaved={(on) => arrange(b.code, on)} />
         </div>
-      )))}
+        </React.Fragment>
+      ); })}
       {!list.length && open?.kind !== 'pattern' && <p className="text-sm text-[#5C5650]">No exam pattern yet. Without one, no exam can be drawn for this unit.</p>}
       {open?.kind === 'pattern' && open.code === null && open.unit === unit ? editor(emptyDraft(unit), true) : (
         <button type="button" disabled={busy} onClick={() => setOpen({ kind: 'pattern', code: null, unit })} className="min-h-10 text-sm font-bold text-[#C2410C] hover:underline">+ Add an exam pattern</button>
@@ -54,11 +66,11 @@ export function UnitsAndPatterns({ university, blueprints, allCodes, unread = nu
     <div className="space-y-4">
       {units.map((u) => {
         const mine = blueprints.filter((b) => b.unit_code === u.code);
-        if (open?.kind === 'unit' && open.code === u.code) {
-          return <UnitEditor key={u.code} unit={u} university={university.name} taken={[]} busy={busy} onCancel={close} onSave={async (d) => { if (await onSaveUnit(u, d)) close(); }} />;
-        }
+        const editing = open?.kind === 'unit' && open.code === u.code;
         return (
-          <section key={u.code} aria-label={`Unit ${u.name}`} className="rounded-2xl border border-[#E2DED8] bg-white p-4 sm:p-5">
+          <React.Fragment key={u.code}>
+          {editing && <UnitEditor unit={u} university={university.name} taken={[]} busy={busy} onCancel={close} onSave={async (d) => { if (await onSaveUnit(u, d)) close(); }} />}
+          <section hidden={editing} aria-label={`Unit ${u.name}`} className="rounded-2xl border border-[#E2DED8] bg-white p-4 sm:p-5">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="font-display text-base font-bold text-[#1A1715]">{u.name} <span className="font-mono text-sm font-semibold text-[#7A736B]">{u.code}</span></h3>
@@ -72,6 +84,7 @@ export function UnitsAndPatterns({ university, blueprints, allCodes, unread = nu
             </div>
             {patterns(u.code, mine)}
           </section>
+          </React.Fragment>
         );
       })}
       {open?.kind === 'unit' && open.code === null ? (
