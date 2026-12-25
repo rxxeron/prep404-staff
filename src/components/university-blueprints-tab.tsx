@@ -6,6 +6,7 @@ import { StaffApi, type SubjectItem } from '../lib/staff-api';
 import { StaffPortalApi, type BlueprintItem, type CatalogInstitutionItem } from '../lib/staff-portal-api';
 import { payloadOf } from '../lib/patterns';
 import { AdmissionDates } from './blueprints/admission-dates';
+import { AdmissionTests } from './blueprints/admission-tests';
 import { Choice, Field } from './blueprints/fields';
 import { UnitsAndPatterns } from './blueprints/units-and-patterns';
 import { ConsoleButton } from './console-ui';
@@ -133,6 +134,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
           ) : university ? (
             <>
               <h2 className="font-display text-lg font-extrabold text-[#1A1715]">{university.name} ({university.code})</h2>
+              {university.kind !== 'college' && university.kind !== 'school' && <AdmissionTests key={`tests-${university.code}`} token={token} university={university} subjects={subjects} />}
               <UnitsAndPatterns token={token} unread={unread} onForm={() => setUnread(null)} key={university.code} university={university} blueprints={patternsOf(university.code)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
                 onSaveUnit={(unit, d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertCatalogUnit(token, university.code, d.code.trim(), {
                   name: d.name.trim(), examFormat: unit?.examFormat ?? {}, examDate: d.examDate || undefined, examDateSource: d.examDateSource.trim() || undefined, isActive: d.isActive }), d.code.trim())}

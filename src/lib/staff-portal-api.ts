@@ -1,3 +1,4 @@
+import type { AdmissionTest, payloadOfTest } from './admission-tests';
 import type { CurriculumTree, Milestone, MilestoneMapItem } from './milestones';
 export type StaffModulePermission =
   | 'questions'
@@ -122,6 +123,7 @@ export interface CatalogInstitutionItem {
   campus: string | null;
   is_active: boolean;
   units: CatalogUnitItem[];
+  programs?: { slug: string; name: string; isActive: boolean }[];
   cycles: AdmissionCycleItem[];
 }
 
@@ -466,6 +468,12 @@ export const StaffPortalApi = {
 
   listBlueprints: (token: string) =>
     portalReq<{ items: BlueprintItem[] }>(token, '/api/v2/management/blueprints'),
+
+  listAdmissionTests: (token: string) => portalReq<{ exams: AdmissionTest[] }>(token, '/api/v2/management/admission-exams'),
+  saveAdmissionTest: (token: string, code: string, payload: ReturnType<typeof payloadOfTest>) =>
+    portalReq<AdmissionTest>(token, `/api/v2/management/admission-exams/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteAdmissionTest: (token: string, code: string) =>
+    portalReq<{ deleted: boolean }>(token, `/api/v2/management/admission-exams/${encodeURIComponent(code)}`, { method: 'DELETE' }),
 
   getCurriculumTree: async (): Promise<CurriculumTree> => {
     const res = await fetch(`${API_BASE}/api/v2/curriculum/tree`);
