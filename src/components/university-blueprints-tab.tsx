@@ -6,6 +6,7 @@ import { StaffApi, type SubjectItem } from '../lib/staff-api';
 import { StaffPortalApi, type BlueprintItem, type CatalogInstitutionItem } from '../lib/staff-portal-api';
 import { payloadOf } from '../lib/patterns';
 import { AdmissionDates } from './blueprints/admission-dates';
+import { AdmissionTests } from './blueprints/admission-tests';
 import { Choice, Field } from './blueprints/fields';
 import { UnitsAndPatterns } from './blueprints/units-and-patterns';
 import { ConsoleButton } from './console-ui';
@@ -35,6 +36,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
   const [notice, setNotice] = useState<string | null>(null);
   /** The code of a new pattern or unit that was saved while the page could not be read again: its form is still open, and it may save again. */
   const [unread, setUnread] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
 
   const load = useCallback(async (): Promise<boolean> => {
     setLoading(true);
@@ -90,7 +92,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">University exams &amp; blueprints</h1>
           <p className="mt-1 text-sm text-[#5C5650]">Each university, its units, and how many questions and marks every exam has.</p>
         </div>
-        <ConsoleButton variant="secondary" onClick={() => void load()} disabled={loading}>{loading ? 'Loading…' : 'Reload'}</ConsoleButton>
+        <ConsoleButton variant="secondary" onClick={() => { setRound((n) => n + 1); void load(); }} disabled={loading}>{loading ? 'Loading…' : 'Reload'}</ConsoleButton>
       </header>
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
       {notice && <p role="status" className="rounded-xl border border-[#99F6E4] bg-[#EFFCF9] px-4 py-3 text-sm font-semibold text-[#115E59]">{notice}</p>}
@@ -133,6 +135,7 @@ export const UniversityBlueprintsTab: React.FC<{ token: string }> = ({ token }) 
           ) : university ? (
             <>
               <h2 className="font-display text-lg font-extrabold text-[#1A1715]">{university.name} ({university.code})</h2>
+              {university.kind !== 'college' && university.kind !== 'school' && <AdmissionTests key={`tests-${university.code}`} token={token} university={university} subjects={subjects} round={round} />}
               <UnitsAndPatterns token={token} unread={unread} onForm={() => setUnread(null)} key={university.code} university={university} blueprints={patternsOf(university.code)} allCodes={blueprints.map((b) => b.code)} subjects={subjects} busy={busy}
                 onSaveUnit={(unit, d) => save(`Saved ${d.name}.`, () => StaffPortalApi.upsertCatalogUnit(token, university.code, d.code.trim(), {
                   name: d.name.trim(), examFormat: unit?.examFormat ?? {}, examDate: d.examDate || undefined, examDateSource: d.examDateSource.trim() || undefined, isActive: d.isActive }), d.code.trim())}
