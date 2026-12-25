@@ -98,7 +98,7 @@ function TestTable({ test: t, subjects }: { test: AdmissionTest; subjects: Subje
         <tbody>{t.sections.map((s, i) => (
           <tr key={`${s.name}-${i}`} className="border-b border-[#F0EDE8]">
             <th scope="row" className="py-2 pr-2 text-left font-medium text-[#1A1715]">{s.name}
-              <span className="block text-xs font-normal text-[#7A736B]">{[KIND_NAMES[s.kind], s.subjects.map((c) => subjects.find((x) => x.code === c)?.name ?? c).join(', '), s.choose && `learner chooses ${s.choose}`, s.words && `${s.words} words`].filter(Boolean).join(' · ')}</span></th>
+              <span className="block text-xs font-normal text-[#7A736B]">{[KIND_NAMES[s.kind], s.subjects.map((c) => subjects.find((x) => x.code === c)?.name ?? c).join(', '), s.choose && `learner chooses ${s.choose}`, s.estimate && `${s.estimate} questions in our mock`, s.words && `${s.words} words`].filter(Boolean).join(' · ')}</span></th>
             <td className={NUMBER}>{figure(s.questions)}</td><td className={NUMBER}>{figure(s.marks)}</td><td className={NUMBER}>{figure(s.minutes)}</td>
           </tr>
         ))}</tbody>
@@ -164,8 +164,15 @@ function TestEditor({ start, isNew, university, subjects, others, takenCodes, bu
               <Field label="Marks" inputMode="decimal" value={s.marks} onChange={(e) => section(i, { marks: e.target.value })} />
               <Field label="Minutes" inputMode="numeric" value={s.minutes} onChange={(e) => section(i, { minutes: e.target.value })} />
             </div>
-            {s.kind !== 'drawing' && <Ticks legend="Subjects" chosen={s.subjects} onChange={(next) => section(i, { subjects: next })} items={subjects} />}
+            {s.kind !== 'drawing' && <Ticks legend="Subjects" chosen={s.subjects} /* its topics belong to the subjects it had */ onChange={(next) => section(i, { subjects: next, topics: [] })} items={subjects} />}
+            {(s.kind === 'mcq' || s.kind === 'mixed') && (
+              <div className="space-y-1 text-sm text-[#5C5650]">
+                {s.topics.length > 0 && <p>Asks only: {s.topics.map((t) => t.replace(/_/g, ' ')).join(', ')}. <button type="button" onClick={() => section(i, { topics: [] })} className="font-bold text-[#C2410C] underline">Ask all topics</button></p>}
+                <label className="flex min-h-10 items-center gap-2 text-[#1A1715]"><input type="checkbox" checked={s.reading} onChange={(e) => section(i, { reading: e.target.checked })} />Questions about a text to read</label>
+              </div>
+            )}
             <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+              {(s.kind === 'mcq' || s.kind === 'mixed') && !s.questions.trim() && <Field label="Questions in our mock" className="w-40" inputMode="numeric" value={s.estimate} onChange={(e) => section(i, { estimate: e.target.value })} />}
               {s.subjects.length > 1 && <Field label="Learner chooses" className="w-32" inputMode="numeric" value={s.choose} placeholder="all" onChange={(e) => section(i, { choose: e.target.value })} />}
               {s.kind === 'written' && <Field label="Words" className="w-28" inputMode="numeric" value={s.words} onChange={(e) => section(i, { words: e.target.value })} />}
               {i > 0 && <button type="button" aria-label={`Move ${name} up`} onClick={() => move(i, -1)} className={LINK}>Up</button>}
@@ -184,6 +191,7 @@ function TestEditor({ start, isNew, university, subjects, others, takenCodes, bu
         <Choice label="Calculator" value={d.calculator == null ? '' : d.calculator ? 'yes' : 'no'} onChange={(e) => set({ calculator: e.target.value === '' ? null : e.target.value === 'yes' })}>
           <option value="">The university doesn’t say</option><option value="yes">Allowed</option><option value="no">Not allowed</option>
         </Choice>
+        <Choice label="Language of the paper" value={d.language} onChange={(e) => set({ language: e.target.value as 'en' | 'any' })}><option value="en">English</option><option value="any">English and Bangla</option></Choice>
         <Field label="Viva" className="sm:col-span-3" value={d.viva} maxLength={300} onChange={(e) => set({ viva: e.target.value })} />
         <Field label="Note for learners" className="sm:col-span-3" value={d.note} maxLength={600} onChange={(e) => set({ note: e.target.value })} />
       </div>

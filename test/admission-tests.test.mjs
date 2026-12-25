@@ -37,7 +37,7 @@ test('a test opens filled in and is saved whole, with what was changed', async (
   await p.fill(p.field('Minutes', first), '30'); await p.submit(form); await p.settle();
   assert.match(p.text(), /The sections take 50 minutes, but the test 45\./); assert.equal(p.sent.length, 0);
   await p.fill(p.field('Time in minutes', form), '50'); await p.fill(p.field('Marks', first), '40'); await p.click(p.field('Pharmacy', form)); await p.submit(form); await p.settle();
-  assert.deepEqual(p.sent, [{ method: 'PUT', path: 'nsu-unified', body: { institutionCode: 'NSU', name: 'NSU Admission Test', programs: ['bba', 'cse', 'pharm'], minutes: 50, negativeMark: 0, calculator: false, viva: 'No viva.', note: null,
+  assert.deepEqual(p.sent, [{ method: 'PUT', path: 'nsu-unified', body: { institutionCode: 'NSU', name: 'NSU Admission Test', programs: ['bba', 'cse', 'pharm'], minutes: 50, negativeMark: 0, calculator: false, paperLanguage: 'en', viva: 'No viva.', note: null,
     sections: [{ name: 'Grammar', kind: 'mcq', subjects: ['english'], questions: 40, marks: 40, minutes: 30 }, { name: 'Essay', kind: 'written', subjects: ['english'], questions: 1, minutes: 20, words: 250 }], openPoints: [], source: 'Guide', sourceUrl: null, checkedOn: '2026-12-25' } }]);
   assert.match(p.text(), /Saved NSU Admission Test\./); assert.equal(p.by('Edit NSU Admission Test'), null);
 });
@@ -57,8 +57,8 @@ test('a refusal is shown and nothing typed is lost; removing asks first', async 
 });
 
 test('what the form reads it can send back unchanged, and says in words what is wrong', () => {
-  const t = nsu({ sections: [{ name: 'Two of three', kind: 'mcq', subjects: ['english', 'physics'], choose: 1, questions: 50 }, { name: 'Drawing', kind: 'drawing', subjects: [], questions: 2 }], openPoints: ['a', 'b'], sourceUrl: 'https://nsu.edu' });
-  const d = draftOfTest(t); const sent = JSON.parse(JSON.stringify(payloadOfTest(d, 'NSU'))); assert.deepEqual([sent.sections, sent.openPoints, sent.sourceUrl], [t.sections, ['a', 'b'], 'https://nsu.edu']);
+  const t = nsu({ sections: [{ name: 'Two of three', kind: 'mcq', subjects: ['english', 'physics'], choose: 1, questions: 50 }, { name: 'Reading', kind: 'mcq', subjects: ['english'], topics: ['reading_comprehension'], reading: true, estimate: 20 }, { name: 'Drawing', kind: 'drawing', subjects: [], questions: 2 }], openPoints: ['a', 'b'], sourceUrl: 'https://nsu.edu', paperLanguage: 'any' });
+  const d = draftOfTest(t); const sent = JSON.parse(JSON.stringify(payloadOfTest(d, 'NSU'))); assert.deepEqual([sent.sections, sent.openPoints, sent.sourceUrl, sent.paperLanguage], [t.sections, ['a', 'b'], 'https://nsu.edu', 'any']);
   assert.equal(problemOfTest(d, []), null);
   for (const [change, words] of [[{ name: '' }, /name/], [{ code: 'A B' }, /code/], [{ programs: [] }, /programs/], [{ minutes: '5' }, /between 10 and 400/], [{ negative: 'x' }, /wrong answer/], [{ source: '' }, /come from/], [{ sourceUrl: 'http://x.y' }, /https/], [{ checkedOn: '' }, /day/]]) assert.match(problemOfTest({ ...d, ...change }, []), words);
   assert.match(problemOfTest(d, ['nsu-unified']), /already in use/);
