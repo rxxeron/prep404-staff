@@ -56,10 +56,24 @@ test('a refusal is shown and nothing typed is lost; removing asks first', async 
   await p.click([...document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')].find((b) => b.textContent.trim() === 'Remove')); assert.deepEqual([p.sent[1].method, p.sent[1].path], ['DELETE', 'nsu-arch']);
 });
 
+test('a value that no longer applies goes, instead of blocking the form out of sight', async () => {
+  const p = await page([nsu({ minutes: null, sections: [{ name: 'Sciences', kind: 'mcq', subjects: ['english', 'physics'], choose: 1, questions: 10 }, { name: 'Essay', kind: 'written', subjects: ['english'], questions: 1, words: 250 }] })]);
+  await p.click(p.by('Edit test NSU Admission Test')); await p.click(p.field('Physics', p.by('Section 1'))); assert.equal(p.field('Learner chooses', p.by('Section 1')), undefined);
+  await p.fill(p.field('Words', p.by('Section 2')), 'many'); await p.fill(p.field('Type', p.by('Section 2')), 'mixed'); await p.submit(p.by('Edit NSU Admission Test')); await p.settle();
+  assert.deepEqual(p.sent[0].body.sections, [{ name: 'Sciences', kind: 'mcq', subjects: ['english'], questions: 10 }, { name: 'Essay', kind: 'mixed', subjects: ['english'], questions: 1 }]);
+});
+
+test('nothing can be typed while it is being saved', async () => {
+  const p = await page(); await p.click(p.by('Edit test NSU Admission Test')); const form = p.by('Edit NSU Admission Test'); const before = globalThis.fetch; let let_go; const wait = new Promise((r) => { let_go = r; });
+  globalThis.fetch = async (url, init) => { if (init?.method === 'PUT') await wait; return before(url, init); };
+  await p.submit(form); assert.equal(form.querySelector('fieldset').disabled, true); let_go(); await p.settle(); assert.equal(p.by('Edit NSU Admission Test'), null);
+});
+
 test('what the form reads it can send back unchanged, and says in words what is wrong', () => {
   const t = nsu({ sections: [{ name: 'Two of three', kind: 'mcq', subjects: ['english', 'physics'], choose: 1, questions: 50 }, { name: 'Reading', kind: 'mcq', subjects: ['english'], topics: ['reading_comprehension'], reading: true, estimate: 20 }, { name: 'Drawing', kind: 'drawing', subjects: [], questions: 2 }], openPoints: ['a', 'b'], sourceUrl: 'https://nsu.edu', paperLanguage: 'any' });
   const d = draftOfTest(t); const sent = JSON.parse(JSON.stringify(payloadOfTest(d, 'NSU'))); assert.deepEqual([sent.sections, sent.openPoints, sent.sourceUrl, sent.paperLanguage], [t.sections, ['a', 'b'], 'https://nsu.edu', 'any']);
   assert.equal(problemOfTest(d, []), null);
   for (const [change, words] of [[{ name: '' }, /name/], [{ code: 'A B' }, /code/], [{ programs: [] }, /programs/], [{ minutes: '5' }, /between 10 and 400/], [{ negative: 'x' }, /wrong answer/], [{ source: '' }, /come from/], [{ sourceUrl: 'http://x.y' }, /https/], [{ checkedOn: '' }, /day/]]) assert.match(problemOfTest({ ...d, ...change }, []), words);
   assert.match(problemOfTest(d, ['nsu-unified']), /already in use/);
+  assert.match(problemOfTest({ ...d, minutes: '45', sections: d.sections.map((s, i) => ({ ...s, minutes: i ? '' : '60' })) }, []), /take 60 minutes, but the test 45/);
 });

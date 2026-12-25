@@ -11,7 +11,7 @@ const figure = (n: number | null | undefined) => (n == null ? '–' : String(n))
 const LINK = 'min-h-10 text-sm font-bold text-[#C2410C] hover:underline';
 
 /** The real admission tests of one university. In the app a learner chooses one of these, and practice follows it. */
-export function AdmissionTests({ token, university, subjects }: { token: string; university: CatalogInstitutionItem; subjects: SubjectItem[] }) {
+export function AdmissionTests({ token, university, subjects, round = 0 }: { token: string; university: CatalogInstitutionItem; subjects: SubjectItem[]; /** goes up when the page is reloaded */ round?: number }) {
   const [tests, setTests] = useState<AdmissionTest[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);              // the code of the test being edited, '' for a new one
   const [removing, setRemoving] = useState<AdmissionTest | null>(null);
@@ -23,7 +23,7 @@ export function AdmissionTests({ token, university, subjects }: { token: string;
     try { setTests((await StaffPortalApi.listAdmissionTests(token)).exams); setError(null); return true; }
     catch (err) { setError(err instanceof Error ? err.message : 'The admission tests could not be loaded.'); return false; }
   }, [token]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, round]);
 
   const run = async (what: string, work: () => Promise<unknown>) => {
     setBusy(true); setError(null); setNotice(null);
@@ -143,7 +143,9 @@ function TestEditor({ start, isNew, university, subjects, others, takenCodes, bu
 
   return (
     <form aria-label={isNew ? 'New admission test' : `Edit ${start.name}`} onSubmit={(e) => { e.preventDefault(); const p = problemOfTest(d, takenCodes); if (p) setProblem(p); else onSave(d); }}
-      className="space-y-5 rounded-2xl border-2 border-[#FF7A36] bg-[#FFFBF8] p-4 sm:p-5">
+      className="rounded-2xl border-2 border-[#FF7A36] bg-[#FFFBF8] p-4 sm:p-5">
+      {/* nothing can be typed while it is being saved: it would be lost when the form closes */}
+      <fieldset disabled={busy} className="min-w-0 space-y-5">
       <h4 className="font-display text-base font-bold text-[#1A1715]">{isNew ? 'New admission test' : `Edit ${start.name}`}</h4>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" value={d.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} hint="Learners see this, like AUST Engineering." />
@@ -159,12 +161,12 @@ function TestEditor({ start, isNew, university, subjects, others, takenCodes, bu
           <fieldset key={i} aria-label={`Section ${i + 1}`} className="space-y-3 rounded-xl border border-[#E2DED8] bg-white p-3 sm:p-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_repeat(3,5rem)]">
               <Field label="Section" className="col-span-2 sm:col-span-1" value={s.name} maxLength={80} onChange={(e) => section(i, { name: e.target.value })} />
-              <Choice label="Type" value={s.kind} onChange={(e) => section(i, { kind: e.target.value as SectionKind })}>{Object.entries(KIND_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Choice>
+              <Choice label="Type" value={s.kind} onChange={(e) => section(i, { kind: e.target.value as SectionKind, ...(e.target.value === 'written' ? {} : { words: '' }), ...(e.target.value === 'drawing' ? { choose: '' } : {}) })}>{Object.entries(KIND_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Choice>
               <Field label="Questions" inputMode="numeric" value={s.questions} onChange={(e) => section(i, { questions: e.target.value })} />
               <Field label="Marks" inputMode="decimal" value={s.marks} onChange={(e) => section(i, { marks: e.target.value })} />
               <Field label="Minutes" inputMode="numeric" value={s.minutes} onChange={(e) => section(i, { minutes: e.target.value })} />
             </div>
-            {s.kind !== 'drawing' && <Ticks legend="Subjects" chosen={s.subjects} /* its topics belong to the subjects it had */ onChange={(next) => section(i, { subjects: next, topics: [] })} items={subjects} />}
+            {s.kind !== 'drawing' && <Ticks legend="Subjects" chosen={s.subjects} /* its topics belong to the subjects it had */ onChange={(next) => section(i, { subjects: next, topics: [], ...(Number(s.choose) >= next.length ? { choose: '' } : {}) })} items={subjects} />}
             {(s.kind === 'mcq' || s.kind === 'mixed') && (
               <div className="space-y-1 text-sm text-[#5C5650]">
                 {s.topics.length > 0 && <p>Asks only: {s.topics.map((t) => t.replace(/_/g, ' ')).join(', ')}. <button type="button" onClick={() => section(i, { topics: [] })} className="font-bold text-[#C2410C] underline">Ask all topics</button></p>}
@@ -209,6 +211,7 @@ function TestEditor({ start, isNew, university, subjects, others, takenCodes, bu
         <ConsoleButton type="submit" loading={busy}>{isNew ? 'Add test' : 'Save changes'}</ConsoleButton>
         <ConsoleButton variant="secondary" disabled={busy} onClick={onCancel}>Cancel</ConsoleButton>
       </div>
+      </fieldset>
     </form>
   );
 }

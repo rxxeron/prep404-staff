@@ -62,7 +62,8 @@ export function problemOfTest(d: TestDraft, taken: string[]): string | null {
     if (!whole(s.words, 1, 2000)) return `${where}: words are a whole number, or empty.`;
     const choose = number(s.choose); if (s.kind !== 'drawing' && choose !== undefined && !(Number.isInteger(choose) && choose >= 1 && choose < s.subjects.length)) return `${where}: a learner can only choose fewer subjects than are ticked.`;
   }
-  const minutes = sumOf(d.sections, 'minutes'); const whole_ = number(d.minutes);
+  const minutes = sumOf(d.sections, 'minutes'); const whole_ = number(d.minutes); const known = d.sections.reduce((n, s) => n + (number(s.minutes) ?? 0), 0);
+  if (whole_ !== undefined && known > whole_) return `The sections take ${known} minutes, but the test ${whole_}.`;
   if (minutes !== null && whole_ !== undefined && minutes !== whole_) return `The sections take ${minutes} minutes, but the test ${whole_}.`;
   if (d.source.trim().length < 3) return 'Say where these rules come from.';
   if (d.sourceUrl.trim() && !/^https:\/\/\S+\.\S+/.test(d.sourceUrl.trim())) return 'The link has to start with https://';
