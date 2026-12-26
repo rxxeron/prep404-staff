@@ -235,7 +235,7 @@ export interface BatchItem {
   code: string;
   name: string;
   target_year: number | null;
-  kind: 'hsc' | 'admission' | 'private_university' | 'custom';
+  kind: 'ssc' | 'hsc' | 'admission' | 'private_university' | 'custom';
   description: string | null;
   is_active: boolean;
   cohort_count?: number;
@@ -564,6 +564,13 @@ export const StaffPortalApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+
+  deleteBatch: (token: string, code: string) =>
+    portalReq<{ code: string; deleted: boolean; deactivated: boolean }>(
+      token,
+      `/api/v2/management/billing/batches/${encodeURIComponent(code)}`,
+      { method: 'DELETE' },
+    ),
 
   listPlans: (token: string) =>
     portalReq<{ plans: PlanItem[] }>(token, '/api/v2/management/billing/plans'),
