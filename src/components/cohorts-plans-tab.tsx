@@ -51,7 +51,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
   const [batchCode, setBatchCode] = useState('');
   const [batchName, setBatchName] = useState('');
   const [batchYear, setBatchYear] = useState('2027');
-  const [batchKind, setBatchKind] = useState<BatchItem['kind']>('admission');
+  const [batchKind, setBatchKind] = useState<BatchItem['kind']>('hsc');
 
   // Plan form
   const [planCode, setPlanCode] = useState('');
@@ -202,6 +202,32 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmRemoveBatch = (batch: BatchItem) => {
+    setPending({
+      title: `Remove batch ${batch.code}?`,
+      description: `Remove "${batch.name}" (${batch.code}). If plans or cohorts still link to it, it will be deactivated instead of deleted.`,
+      confirmLabel: 'Remove batch',
+      run: async () => {
+        setBusy(true);
+        setError(null);
+        setNotice(null);
+        try {
+          const res = await StaffPortalApi.deleteBatch(token, batch.code);
+          setNotice(
+            res.deactivated
+              ? `Deactivated batch ${batch.code} (still linked to existing plans or cohorts).`
+              : `Removed batch ${batch.code}.`,
+          );
+          await loadAll();
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Unable to remove batch.');
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
   };
 
   const submitPlan = (e: React.FormEvent) => {
@@ -394,16 +420,56 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
         <section className="space-y-4 rounded-2xl border border-[#E2DED8] bg-white p-5">
           <div>
             <h2 className="font-display text-base font-bold text-[#1A1715]">1. Academic Batches ({shown(batchState, batches.length)})</h2>
-            <p className="text-xs text-[#5C5650]">Group cohorts and plans by HSC year or admission track</p>
+            <p className="text-xs text-[#5C5650]">Add, edit, or remove SSC, HSC, and admission batches</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {batches.map((b) => (
-              <div key={b.code} className="rounded-xl border border-[#E2DED8] bg-[#F8F5F2] px-3 py-2 text-xs">
-                <div className="font-bold text-[#1A1715]">
-                  {b.name} <span className="font-mono text-[10px] text-[#C2410C]">({b.code})</span>
+              <div
+                key={b.code}
+                className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 text-xs ${
+                  b.is_active === false
+                    ? 'border-[#E2DED8]/60 bg-[#F8F5F2]/50 opacity-65'
+                    : 'border-[#E2DED8] bg-[#F8F5F2]'
+                }`}
+              >
+                <div>
+                  <div className="font-bold text-[#1A1715]">
+                    {b.name} <span className="font-mono text-[10px] text-[#C2410C]">({b.code})</span>
+                    <span className="ml-1.5 rounded bg-[#E2DED8]/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#5C5650]">
+                      {b.kind.replace('_', ' ')}
+                    </span>
+                    {b.is_active === false && (
+                      <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                        Inactive
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#5C5650]">
+                    {b.cohort_count ?? 0} cohorts · {b.active_learners ?? 0} enrolled
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#5C5650]">
-                  {b.cohort_count ?? 0} cohorts · {b.active_learners ?? 0} enrolled
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setBatchCode(b.code);
+                      setBatchName(b.name);
+                      setBatchYear(b.target_year ? String(b.target_year) : '');
+                      setBatchKind(b.kind);
+                    }}
+                    className="rounded-lg border border-[#E2DED8] bg-white px-2 py-1 text-[11px] font-semibold text-[#1A1715] hover:bg-[#F7F5F2] disabled:opacity-50"
+                  >
+                    {b.is_active === false ? 'Restore' : 'Edit'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => confirmRemoveBatch(b)}
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
                 </div>
               </div>
             ))}
@@ -413,14 +479,14 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
               required
               value={batchCode}
               onChange={(e) => setBatchCode(e.target.value.toUpperCase())}
-              placeholder="Code (e.g. ENG_2027)"
+              placeholder="Code (e.g. SSC_2027 / HSC_2028)"
               className="h-9 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 font-mono text-xs text-[#1A1715]"
             />
             <input
               required
               value={batchName}
               onChange={(e) => setBatchName(e.target.value)}
-              placeholder="Engineering 2027 Bootcamp"
+              placeholder="SSC 2027 / HSC 2028"
               className="h-9 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-3 text-xs text-[#1A1715]"
             />
             <input
@@ -437,6 +503,7 @@ export const CohortsPlansTab: React.FC<CohortsPlansTabProps> = ({ token }) => {
               onChange={(e) => setBatchKind(e.target.value as BatchItem['kind'])}
               className="h-9 rounded-xl border border-[#E2DED8] bg-[#F7F5F2] px-2 text-xs text-[#1A1715]"
             >
+              <option value="ssc">SSC</option>
               <option value="hsc">HSC</option>
               <option value="admission">Public / Engg Admission</option>
               <option value="private_university">Private University</option>
