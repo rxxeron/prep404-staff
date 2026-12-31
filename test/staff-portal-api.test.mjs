@@ -28,7 +28,7 @@ test('resolveStaffTabs maps admin-granted module permissions dynamically', () =>
       },
       legacySetterRole: 'question_setter',
     }),
-    ['classes', 'setter', 'blueprints', 'questionSets'],
+    ['classes', 'setter', 'curriculum', 'blueprints', 'questionSets'],
   );
 
   // Staff with revoked permissions loses tabs even if legacy JWT metadata exists
