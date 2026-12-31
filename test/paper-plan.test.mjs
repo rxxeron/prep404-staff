@@ -43,3 +43,14 @@ test('a name already there is noticed while typing', () => {
   assert.ok(sameName('dot-product', 'Dot Product')); assert.ok(!sameName('', '')); assert.ok(sameName('ভেক্টর', ' ভেক্টর'));
   assert.deepEqual(similarNames('product rule', ['Dot product', 'Friction']), ['Dot product']); assert.deepEqual(similarNames('do', ['Dot product']), []);
 });
+
+test('topics without questions are left out, and what is over the limit is said, not cut', async () => {
+  const { overLimit } = await import('../src/lib/paper-plan.ts');
+  const topic = (id, n) => ({ id, code: `t${id}`, name: `T${id}`, nameBn: null, questions: n, drawable: n, inReview: 0 });
+  const of = (topics) => [{ id: 1, code: 's', name: 'S', chapters: [{ id: 1, code: 'c', name: 'C', nameBn: null, paper: 1, chapterNumber: 1, topics }] }];
+  const list = Array.from({ length: 401 }, (_, i) => topic(i + 1, i === 400 ? 10 : 0));
+  const [p] = partsOf('subject', { ...emptyScope, subjectIds: [1] }, of(list)); assert.deepEqual([p.topicIds, p.available], [[401], 10]);
+  const many = Array.from({ length: 61 }, (_, i) => topic(i + 1, 5)); const parts = partsOf('topic', { ...emptyScope, topicIds: many.map((t) => t.id) }, of(many));
+  assert.equal(parts.length, 61); assert.match(overLimit(parts), /at most 60 parts; this one has 61/); assert.equal(overLimit(parts.slice(1)), null);
+  assert.match(overLimit(partsOf('subject', { ...emptyScope, subjectIds: [1] }, of(list.map((t) => ({ ...t, drawable: 1 }))))), /401 topics/);
+});

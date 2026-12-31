@@ -4,7 +4,7 @@
 // that follows the choices until staff type their own, and the server checks the paper before anything is saved.
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  chapterLabel, drawable, emptyScope, EXAM_KINDS, MAX_QUESTIONS, paperName, partsOf, shareQuestions, slugOf, suggestCategory, suggestTitle,
+  chapterLabel, drawable, emptyScope, EXAM_KINDS, MAX_QUESTIONS, overLimit, paperName, partsOf, shareQuestions, slugOf, suggestCategory, suggestTitle,
   type CurriculumSubject, type ExamKind, type Level, type Scope,
 } from '../lib/paper-plan';
 import { StaffPortalApi, type BlueprintItem, type CatalogInstitutionItem, type ExamCategoryItem, type ExamCheck } from '../lib/staff-portal-api';
@@ -62,13 +62,14 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
   const [browse, setBrowse] = useState<{ subjectId: number | null; paper: number | null; search: string }>({ subjectId: null, paper: null, search: '' });
   const [level, setLevel] = useState<Level>('mixed');
   // undefined = not touched: the suggestion stands
-  const [own, setOwn] = useState<{ total?: number; title?: string; slug?: string; category?: string; institution?: string; unit?: string; minutes?: number }>({});
+  const [own, setOwn] = useState<{ total?: number; title?: string; slug?: string; category?: string; institution?: string; unit?: string; minutes?: string }>({});
   const [ownCounts, setOwnCounts] = useState<Record<string, number>>({});
   const [opensAt, setOpensAt] = useState(() => inHours(24));
   const [closesAt, setClosesAt] = useState(() => inHours(26));
   const [marks, setMarks] = useState('1');
   const [negative, setNegative] = useState('');
   const [check, setCheck] = useState<{ of: string; result: ExamCheck | null; error?: string } | null>(null);
+  const [round, setRound] = useState(0); // goes up when an exam is made: the same request then has another answer
   const [saving, setSaving] = useState<'draft' | 'publish' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +89,7 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
   const category = own.category ?? suggestCategory(kind, categories);
   const institution = own.institution ?? blueprint?.institution_code ?? '';
   const unit = own.unit ?? (institution === blueprint?.institution_code ? blueprint?.unit_code ?? '' : '');
-  const minutes = own.minutes ?? Math.min(300, Math.max(5, questions));
+  const minutes = own.minutes ?? String(Math.min(300, Math.max(5, questions)));
   const windowOk = Boolean(opensAt && closesAt && new Date(closesAt) > new Date(opensAt));
   const units = institutions.find((i) => i.code === institution)?.units ?? [];
 
@@ -102,11 +103,13 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
   const problem = missing
     ?? (questions < 1 ? 'Ask at least one question.' : null)
     ?? (questions > MAX_QUESTIONS ? `A paper has at most ${MAX_QUESTIONS} questions; this one has ${questions}.` : null)
+    ?? (usesPattern ? null : overLimit(asked))
     ?? (title.trim().length < 3 ? 'Give the exam a title.' : null)
     ?? (!/^[a-z0-9-]{3,80}$/.test(slug) ? 'The page address may only have small English letters, numbers and dashes.' : null)
     ?? (!category ? 'No exam category exists yet. Add one in the admin panel.' : null)
     ?? (!windowOk ? 'The exam must close after it opens.' : null)
     ?? (new Date(closesAt) <= new Date() ? 'The exam would already be over. Choose a later time.' : null)
+    ?? (!(Number.isInteger(Number(minutes)) && Number(minutes) >= 1 && Number(minutes) <= 300) ? 'The time must be 1 to 300 whole minutes.' : null)
     ?? (!(Number(marks) > 0) ? 'Marks for a right answer must be more than 0.' : null)
     ?? (negative !== '' && !(Number(negative) >= 0) ? 'The negative mark cannot be below 0.' : null);
 
@@ -124,10 +127,11 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
         .catch((err) => { if (current) setCheck({ of: request, result: null, error: err instanceof Error ? err.message : 'The check did not work.' }); });
     }, 500);
     return () => { current = false; clearTimeout(timer); };
-  }, [request, token]);
+  }, [request, token, round]);
   const checked = check && check.of === request ? check : null;
   const short = checked?.result?.parts.filter((p) => p.found < p.wanted) ?? [];
-  const blocked = Boolean(checked?.result && (!checked.result.slugFree || short.length));
+  // no saving before the check has answered; one that failed does not stand in the way
+  const blocked = !checked || Boolean(checked.result && (!checked.result.slugFree || short.length));
 
   // ---------- choosing ----------
   const chooseKind = (next: ExamKind) => {
@@ -151,8 +155,9 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
     setOwnCounts(Object.fromEntries(parts.map((p) => [p.key, Math.min(counts[p.key]!, found[askedKeys.indexOf(p.key)] ?? 0)])));
   };
 
+  const startOver = () => { chooseKind(kind); setCheck(null); setRound((n) => n + 1); };
   const save = async (publish: boolean) => {
-    if (problem || blocked) return;
+    if (problem || blocked || saving) return;
     setSaving(publish ? 'publish' : 'draft');
     setError(null);
     const name = title.trim();
@@ -160,18 +165,18 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
     try {
       const { id } = await StaffPortalApi.createManagementExam(token, {
         slug, title: name, categorySlug: category, institutionCode: institution || undefined, unitCode: unit || undefined,
-        opensAt: new Date(opensAt).toISOString(), closesAt: new Date(closesAt).toISOString(), durationSec: minutes * 60,
+        opensAt: new Date(opensAt).toISOString(), closesAt: new Date(closesAt).toISOString(), durationSec: Number(minutes) * 60,
         marksPerCorrect: Number(marks), ...(negative === '' ? {} : { negativeMark: Number(negative) }),
         shuffleOptions: true, isPublic: true,
         ...(usesPattern ? { blueprintCode: blueprint!.code } : { parts: asked, level }),
       });
       created = true;
       if (publish) await StaffPortalApi.publishManagementExam(token, id);
-      chooseKind(kind);
+      startOver();
       await onSaved(publish ? `“${name}” is published with ${questions} questions.` : `“${name}” is saved as a draft. Publish it from the list when it is ready.`);
     } catch (err) {
       const why = err instanceof Error ? err.message : 'Unable to save the exam.';
-      if (created) { chooseKind(kind); await onSaved(`“${name}” is saved as a draft, but it could not be published: ${why}`); } else setError(why);
+      if (created) { startOver(); await onSaved(`“${name}” is saved as a draft, but it could not be published: ${why}`); } else setError(why);
     } finally {
       setSaving(null);
     }
@@ -354,7 +359,7 @@ export const ExamBuilder: React.FC<ExamBuilderProps> = ({ token, categories, ins
               )}
               <label className={LABEL}>
                 Time to answer (minutes)
-                <input type="number" min={1} max={300} value={minutes} onChange={(e) => setOwn((o) => ({ ...o, minutes: Math.min(300, Math.max(1, Math.floor(Number(e.target.value) || 1))) }))} className={FIELD} />
+                <input type="number" min={1} max={300} value={minutes} onChange={(e) => setOwn((o) => ({ ...o, minutes: e.target.value }))} className={FIELD} />
               </label>
               <label className={LABEL}>Opens<input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} className={FIELD} /></label>
               <label className={LABEL}>Closes<input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className={FIELD} /></label>

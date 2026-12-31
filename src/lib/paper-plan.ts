@@ -13,7 +13,7 @@ export const EXAM_KINDS: { id: ExamKind; label: string; hint: string; questions:
   { id: 'topic', label: 'Topic-wise', hint: 'Exact topics', questions: 15 },
 ];
 export const MAX_QUESTIONS = 300;
-const MOST_TOPICS = 400, MOST_PARTS = 60; // the server's limits
+export const MOST_TOPICS = 400, MOST_PARTS = 60; // the server's limits
 
 export interface Scope { subjectIds: number[]; paper: number | null; chapterIds: number[]; topicIds: number[] }
 export const emptyScope: Scope = { subjectIds: [], paper: null, chapterIds: [], topicIds: [] };
@@ -25,7 +25,7 @@ export const drawable = (topics: CurriculumTopic[]) => topics.reduce((n, t) => n
 const NUMBERED = /^ch(?:apter)?\.?\s*\d+\s*[:.-]?\s*/i;
 export const chapterLabel = (c: Pick<CurriculumChapter, 'name' | 'chapterNumber'>) => (c.chapterNumber && !NUMBERED.test(c.name) ? `${c.chapterNumber}. ${c.name}` : c.name);
 const part = (key: string, title: string, topics: CurriculumTopic[]): PlanPart =>
-  ({ key, title: title.slice(0, 120), topicIds: topics.map((t) => t.id).slice(0, MOST_TOPICS), available: drawable(topics) });
+  ({ key, title: title.slice(0, 120), topicIds: topics.filter((t) => t.drawable > 0).map((t) => t.id), available: drawable(topics) });
 
 /** The parts of the paper: subjects of a model test, chapters of a paper or subject, or the chosen chapters or topics. Empty ones are left out. */
 export function partsOf(kind: ExamKind, scope: Scope, all: CurriculumSubject[]): PlanPart[] {
@@ -36,7 +36,14 @@ export function partsOf(kind: ExamKind, scope: Scope, all: CurriculumSubject[]):
     : kind === 'subject' ? byChapter(chosen.flatMap((s) => s.chapters))
     : kind === 'chapter' ? byChapter(chapters.filter((c) => scope.chapterIds.includes(c.id)))
     : chapters.flatMap((c) => c.topics).filter((t) => scope.topicIds.includes(t.id)).map((t) => part(`t${t.id}`, t.name, [t]));
-  return parts.filter((p) => p.topicIds.length > 0 && p.available > 0).slice(0, MOST_PARTS);
+  return parts.filter((p) => p.available > 0);
+}
+
+/** What the server would not take, said in words; nothing chosen is dropped in silence. */
+export function overLimit(asked: { title: string; topicIds: number[] }[]): string | null {
+  if (asked.length > MOST_PARTS) return `An exam has at most ${MOST_PARTS} parts; this one has ${asked.length}. Choose fewer, or set some to 0.`;
+  const wide = asked.find((p) => p.topicIds.length > MOST_TOPICS);
+  return wide ? `“${wide.title}” has ${wide.topicIds.length} topics; one part takes at most ${MOST_TOPICS}. Make a chapter-wise exam instead.` : null;
 }
 
 /** Shares the questions evenly. A part with too few gives its rest to the others; with fewer questions than parts, they are spread over the list. */

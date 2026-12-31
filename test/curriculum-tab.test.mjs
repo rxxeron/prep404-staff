@@ -42,3 +42,18 @@ test('topics are added and renamed, subjects added', async () => {
 test('who may only read sees no buttons to add or rename', async () => {
   const { ui } = await start({ canEdit: false }); assert.equal(ui.button('Add'), undefined); assert.equal(ui.button('Rename'), undefined); assert.match(ui.text(), /Ask an admin to add to it/);
 });
+
+test('late answers do not undo newer work, and an error goes away when the name changes', async () => {
+  const waiting = []; let lists = 0; let refuse = false;
+  const ui = await mount(CurriculumTab, { token: 't' }, (url, init) => {
+    if (init?.method === 'POST') { if (refuse) return new Response(JSON.stringify({ error: 'already_exists', message: 'taken' }), { status: 409, headers: { 'content-type': 'application/json' } }); return new Promise((r) => waiting.push(() => r(answer({ id: 99, name: JSON.parse(init.body).name })))); }
+    lists++; const mine = lists; const old = answer({ subjects: curriculum }); const now = answer({ subjects: [...curriculum, { id: 99, code: 'x', name: 'Statistics', chapters: [] }] });
+    return mine === 1 ? new Promise((r) => waiting.push(() => r(old))) : now;
+  });
+  const form = () => ui.host.querySelector('[aria-label="Add subject"]'); const name = () => form().querySelector('input');
+  await ui.click(ui.button('Add subject')); await ui.fill(name(), 'Statistics'); await ui.submit(form());
+  await ui.click(ui.button('Cancel')); await ui.click(ui.button('Add subject')); await ui.fill(name(), 'Logic');
+  waiting[1](); await ui.settle(); assert.equal(name().value, 'Logic', 'the newer form stays open'); assert.match(ui.text(), /Statistics0 chapters/);
+  waiting[0](); await ui.settle(); assert.match(ui.text(), /Statistics0 chapters/, 'the older list does not come back');
+  refuse = true; await ui.submit(form()); await ui.settle(); assert.ok(form().querySelector('[role=alert]')); await ui.fill(name(), 'Logic two'); assert.equal(form().querySelector('[role=alert]'), null);
+});

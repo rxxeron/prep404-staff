@@ -1,7 +1,7 @@
 'use client';
 
 // Subjects, their chapters by HSC paper, and topics: the full list, with a place to add or rename at every level.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { afterFailure, emptyMessage, shown, type LoadState } from '../lib/load-state';
 import { chapterLabel, paperName, sameName, similarNames, type CurriculumSubject } from '../lib/paper-plan';
 import { StaffPortalApi, type CurriculumEntry } from '../lib/staff-portal-api';
@@ -50,7 +50,7 @@ function EntryForm({ kind, start, existing, paper, nextNumber, onSave, onCancel 
   };
 
   return (
-    <form onSubmit={submit} aria-label={`${start ? 'Rename' : 'Add'} ${WORD[kind]}`} className="space-y-3 rounded-xl border border-[#FDBA74] bg-[#FFF9F5] p-3.5">
+    <form onSubmit={submit} onChange={() => setError(null)} aria-label={`${start ? 'Rename' : 'Add'} ${WORD[kind]}`} className="space-y-3 rounded-xl border border-[#FDBA74] bg-[#FFF9F5] p-3.5">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={LABEL}>
           Name in English *
@@ -108,13 +108,17 @@ export const CurriculumTab: React.FC<{ token: string; canEdit?: boolean }> = ({ 
   /** The one form that is open: 'add-subjects', 'add-topics-12', 'edit-chapters-7' … */
   const [form, setForm] = useState<string | null>(null);
 
+  const loads = useRef(0); // only the newest answer counts: a slow older one must not hide what was just added
   const load = useCallback(async () => {
+    const mine = ++loads.current;
     try {
       const res = await StaffPortalApi.getCurriculum(token);
+      if (mine !== loads.current) return;
       setSubjects(res.subjects);
       setState('ready');
       setError(null);
     } catch (err) {
+      if (mine !== loads.current) return;
       setState(afterFailure);
       setError(err instanceof Error ? err.message : 'Unable to load the curriculum.');
     }
@@ -122,19 +126,24 @@ export const CurriculumTab: React.FC<{ token: string; canEdit?: boolean }> = ({ 
   useEffect(() => { void load(); }, [load]);
 
   const subject = subjects.find((s) => s.id === subjectId) ?? subjects[0] ?? null;
-  const open = (id: string) => { setNotice(null); setForm(id); };
-  const close = () => setForm(null);
+  const forms = useRef(0); // which opening of a form this is: a save that ends late must not close a newer one
+  const open = (id: string) => { forms.current++; setNotice(null); setForm(id); };
+  const close = () => { forms.current++; setForm(null); };
   const add = (kind: Kind, parent: { subjectId?: number; chapterId?: number }) => async (entry: CurriculumEntry) => {
+    const mine = forms.current;
     const made = await StaffPortalApi.addToCurriculum(token, kind, { ...entry, ...parent });
     setNotice(`Added the ${WORD[kind]} “${made.name}”.`);
-    if (kind === 'subjects') { setSubjectId(made.id); setPaper('all'); setSearch(''); }
-    close();
+    if (mine === forms.current) {
+      if (kind === 'subjects') { setSubjectId(made.id); setPaper('all'); setSearch(''); }
+      close();
+    }
     await load();
   };
   const rename = (kind: Kind, id: number) => async (entry: CurriculumEntry) => {
+    const mine = forms.current;
     const saved = await StaffPortalApi.renameInCurriculum(token, kind, id, entry);
     setNotice(`Saved “${saved.name}”.`);
-    close();
+    if (mine === forms.current) close();
     await load();
   };
 
@@ -155,7 +164,7 @@ export const CurriculumTab: React.FC<{ token: string; canEdit?: boolean }> = ({ 
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[#1A1715]">Subjects, chapters &amp; topics</h1>
           <p className="text-xs text-[#5C5650]">
-            {canEdit ? 'Questions and exams are sorted by this list. Learners see additions within about 10 minutes.' : 'Questions and exams are sorted by this list. Ask an admin to add to it.'}
+            {canEdit ? 'Questions and exams are sorted by this list. Learners see additions after about 10 minutes, when they refresh or reopen the app.' : 'Questions and exams are sorted by this list. Ask an admin to add to it.'}
           </p>
         </div>
         {canEdit && <ConsoleButton onClick={() => open('add-subjects')}>Add subject</ConsoleButton>}

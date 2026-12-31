@@ -22,3 +22,15 @@ test('too few questions block saving until the numbers fit; an exam at that time
   await ui.click(ui.button('Use what is there')); assert.equal(field('Number of questions').value, '8'); await ui.settle(700);
   assert.match(ui.text(), /“Old test” of the same category is open at that time/); assert.ok(ui.button('Save and publish').disabled); await save(); assert.equal(sent.length, 1);
 });
+
+test('nothing is saved before the check has answered, and the check runs again after an exam is made', async () => {
+  let let_go; let checks = 0; const free = () => answer({ slugFree: true, clash: null, parts: [] });
+  const { ui, sent, save } = await start({ check: () => (++checks === 1 ? new Promise((r) => { let_go = () => r(free()); }) : free()) });
+  await ui.settle(700); assert.match(ui.text(), /Checking the paper/); assert.ok(ui.button('Save as draft').disabled); assert.ok(ui.button('Save and publish').disabled);
+  let_go(); await ui.settle(); await save(); assert.equal(sent.length, 1); await ui.settle(700); assert.equal(checks, 2);
+});
+
+test('the time can be cleared and typed again', async () => {
+  const { ui, sent, field, save } = await start(); await ui.fill(field('Time to answer'), ''); assert.equal(field('Time to answer').value, ''); assert.match(ui.text(), /1 to 300 whole minutes/); assert.ok(ui.button('Save as draft').disabled);
+  await ui.fill(field('Time to answer'), '45'); await save(); assert.equal(sent[0][1].durationSec, 2700);
+});
