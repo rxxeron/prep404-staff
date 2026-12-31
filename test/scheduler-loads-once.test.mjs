@@ -11,11 +11,10 @@ test('the exam scheduler loads its lists once, also after another blueprint is c
   const { ExamSchedulerTab } = await import('../src/components/exam-scheduler-tab.tsx');
   const ui = await mount(ExamSchedulerTab, { token: 'test-token' }, (path) => {
     calls.push(new URL(path, 'http://localhost').pathname);
-    return answer({ exams: [], categories: [], institutions: [], topics: [], items: [blueprint('a'), blueprint('b')] });
+    return answer({ exams: [], categories: [], institutions: [], subjects: [], items: [blueprint('a'), blueprint('b')] });
   });
   const loads = () => calls.filter((path) => path.endsWith('/management/blueprints')).length;
   assert.equal(loads(), 1);
-  await ui.click(ui.button('From Blueprint'));
   const select = [...ui.host.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'b'));
   assert.equal(select.value, 'a', 'the first blueprint is chosen for you');
   await ui.fill(select, 'b');

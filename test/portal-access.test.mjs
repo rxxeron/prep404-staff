@@ -50,7 +50,7 @@ test('resolveStaffTabs follows access.staff when present and falls back to legac
         access: null,
       },
     }),
-    ['classes', 'setter', 'blueprints', 'questionSets', 'exams', 'cohorts', 'stats'],
+    ['classes', 'setter', 'curriculum', 'blueprints', 'questionSets', 'exams', 'cohorts', 'stats'],
   );
 
   // Legacy role-based (access: null) keeps previous module-based behaviour
@@ -65,7 +65,7 @@ test('resolveStaffTabs follows access.staff when present and falls back to legac
         access: null,
       },
     }),
-    ['setter', 'questionSets'],
+    ['setter', 'curriculum', 'questionSets'],
   );
 });
 

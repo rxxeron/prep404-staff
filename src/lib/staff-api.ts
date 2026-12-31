@@ -285,10 +285,10 @@ export const StaffApi = {
   getAssignmentResults: (token: string, assignmentId: string) =>
     reqJson<AssignmentResultsResponse>(token, `/api/v2/teaching/assignments/${encodeURIComponent(assignmentId)}/results`),
 
-  listSubjects: () => reqJson<{ subjects: SubjectItem[] }>(null, '/api/v2/curriculum/subjects'),
+  listSubjects: () => reqJson<{ subjects: SubjectItem[] }>(null, '/api/v2/curriculum/subjects', { cache: 'no-cache' }),
 
   listSubjectChapters: (subjectId: number) =>
-    reqJson<{ chapters: ChapterItem[] }>(null, `/api/v2/curriculum/subjects/${subjectId}/chapters`),
+    reqJson<{ chapters: ChapterItem[] }>(null, `/api/v2/curriculum/subjects/${subjectId}/chapters`, { cache: 'no-cache' }), // a topic added a minute ago must be there
 
   listQuestions: (token: string, opts: { status?: string; search?: string; limit?: number } = {}) => {
     const qs = new URLSearchParams();

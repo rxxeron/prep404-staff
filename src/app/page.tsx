@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { CohortsPlansTab } from '../components/cohorts-plans-tab';
+import { CurriculumTab } from '../components/curriculum-tab';
 import { ExamSchedulerTab } from '../components/exam-scheduler-tab';
 import { PlatformStatsTab } from '../components/platform-stats-tab';
 import { ProfileForm } from '../components/profile-form';
@@ -26,7 +27,7 @@ import { ensureStaffAccessInSync } from '../lib/access-sync';
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'https://api.prep404.app').replace(/\/+$/, '');
 
 const TAB_ICON = {
-  classes: 'people', setter: 'pencil', blueprints: 'building', questionSets: 'paper', exams: 'calendar', cohorts: 'tag', stats: 'chart',
+  classes: 'people', setter: 'pencil', curriculum: 'list', blueprints: 'building', questionSets: 'paper', exams: 'calendar', cohorts: 'tag', stats: 'chart',
 } as const;
 
 export default function StaffHomePage() {
@@ -237,6 +238,9 @@ export default function StaffHomePage() {
   const initials = displayTitle.slice(0, 2).toUpperCase();
   const roleSubtitle = `${roleLabel}${staffAccess?.isStaff && staffAccess.role && staffAccess.hasCustomPermissions ? ' · Custom' : ''}`;
 
+  // by role alone, setters and reviewers may only read the curriculum; a super admin's own choice of modules or tabs lets them add to it
+  const canEditCurriculum = !['question_setter', 'reviewer'].includes(staffAccess?.role ?? setterRole ?? '') || Boolean(staffAccess?.hasCustomPermissions || staffAccess?.access);
+
   const currentTabDef = visibleTabs.find((t) => t.id === currentTab) ?? visibleTabs[0];
 
   return (
@@ -311,6 +315,7 @@ export default function StaffHomePage() {
           {showProfile ? profileForm : (<>
           {currentTab === 'classes' && <TeacherClassesTab token={token} />}
           {currentTab === 'setter' && <QuestionSetterTab token={token} />}
+          {currentTab === 'curriculum' && <CurriculumTab token={token} canEdit={canEditCurriculum} />}
           {currentTab === 'blueprints' && <UniversityBlueprintsTab token={token} />}
           {currentTab === 'questionSets' && <QuestionSetsTab token={token} />}
           {currentTab === 'exams' && <ExamSchedulerTab token={token} />}
@@ -325,7 +330,7 @@ export default function StaffHomePage() {
         items={[...visibleTabs.map((t) => ({
           id: t.id,
           label: t.label,
-          shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'blueprints' ? 'Uni' : t.id === 'questionSets' ? 'Papers' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
+          shortLabel: t.id === 'setter' ? 'Setter' : t.id === 'curriculum' ? 'Topics' : t.id === 'blueprints' ? 'Uni' : t.id === 'questionSets' ? 'Papers' : t.id === 'cohorts' ? 'Plans' : t.label.split(' ')[0],
           subtitle: t.subtitle,
           icon: TAB_ICON[t.id],
         })), { id: 'profile', label: 'Your profile', shortLabel: 'You', subtitle: 'Name, picture & contact details', icon: 'person' as const }]}

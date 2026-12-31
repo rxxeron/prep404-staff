@@ -14,6 +14,7 @@ const screens = [
   ['question-sets-tab', 'QuestionSetsTab', /No model tests or past papers yet/],
   ['university-blueprints-tab', 'UniversityBlueprintsTab', /No universities match/],
   ['exam-scheduler-tab', 'ExamSchedulerTab', /No exams scheduled yet/],
+  ['curriculum-tab', 'CurriculumTab', /No subjects yet/],
   ['cohorts-plans-tab', 'CohortsPlansTab', /No cohorts created yet/],
   ['teacher-classes-tab', 'TeacherClassesTab', /No classes yet/],
   ['platform-stats-tab', 'PlatformStatsTab', /No learner target metrics returned/],

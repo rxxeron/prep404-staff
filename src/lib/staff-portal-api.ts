@@ -1,4 +1,5 @@
 import type { AdmissionTest, payloadOfTest } from './admission-tests';
+import type { CurriculumSubject, Level } from './paper-plan';
 import type { CurriculumTree, Milestone, MilestoneMapItem } from './milestones';
 export type StaffModulePermission =
   | 'questions'
@@ -12,7 +13,7 @@ export type StaffModulePermission =
   | 'audit'
   | 'staff_admin';
 
-export type StaffWorkspaceTab = 'classes' | 'setter' | 'blueprints' | 'questionSets' | 'exams' | 'cohorts' | 'stats';
+export type StaffWorkspaceTab = 'classes' | 'setter' | 'curriculum' | 'blueprints' | 'questionSets' | 'exams' | 'cohorts' | 'stats';
 
 export type QuestionSourceKind = 'model_test' | 'past_paper' | 'book' | 'original';
 export type PassageKind = 'cloze' | 'reading' | 'word_box' | 'data_table' | 'figure';
@@ -175,6 +176,15 @@ export interface ManagementExamItem {
   question_count?: number;
 }
 
+export interface CurriculumEntry { name: string; nameBn?: string | null; paper?: 1 | 2 | null; chapterNumber?: number | null }
+export interface ExamPartInput { title: string; topicIds: number[]; count: number }
+/** What would stand in the way of an exam before it is saved. */
+export interface ExamCheck {
+  slugFree: boolean;
+  clash: { title: string; opensAt: string; closesAt: string } | null;
+  parts: { title: string; wanted: number; found: number }[];
+}
+
 export interface PlatformStatsSummary {
   learners: number;
   guests: number;
@@ -310,9 +320,10 @@ export const STAFF_TAB_DEFINITIONS: Array<{
 }> = [
   { id: 'classes', label: 'Classes & Assignments', subtitle: 'Batches, join codes & topic assignments' },
   { id: 'setter', label: 'Question Setter Studio', subtitle: 'Author bilingual MCQs & bank items' },
+  { id: 'curriculum', label: 'Subjects, Chapters & Topics', subtitle: 'See the full list and add to it' },
   { id: 'blueprints', label: 'University Blueprints', subtitle: 'Upcoming dates, semesters, requirements & types' },
   { id: 'questionSets', label: 'Model Tests & Papers', subtitle: 'Past papers, printed model tests & passages' },
-  { id: 'exams', label: 'Exam Scheduler & Topics', subtitle: 'Curate topics, build & publish exams' },
+  { id: 'exams', label: 'Exam Scheduler & Topics', subtitle: 'Model, paper, subject, chapter & topic tests' },
   { id: 'cohorts', label: 'Batches, Plans & Cohorts', subtitle: 'Registration windows & user benefit grants' },
   { id: 'stats', label: 'Platform Stats', subtitle: 'Learner reach, bank coverage & demand' },
 ];
@@ -331,7 +342,7 @@ export function resolveStaffTabs(input: {
   const { isApprovedTeacher, staffAccess, legacySetterRole } = input;
   const activeStaff = Boolean(staffAccess?.isStaff && staffAccess.isActive !== false);
   if ((activeStaff && staffAccess?.role === 'super_admin') || legacySetterRole === 'super_admin') {
-    return ['classes', 'setter', 'blueprints', 'questionSets', 'exams', 'cohorts', 'stats'];
+    return ['classes', 'setter', 'curriculum', 'blueprints', 'questionSets', 'exams', 'cohorts', 'stats'];
   }
   if (activeStaff && staffAccess?.access != null) {
     const allowed = new Set(Array.isArray(staffAccess.access.staff) ? staffAccess.access.staff : []);
@@ -344,7 +355,7 @@ export function resolveStaffTabs(input: {
     tabs.push('classes');
   }
   if (perms.has('questions') || (!activeStaff && Boolean(legacySetterRole))) {
-    tabs.push('setter');
+    tabs.push('setter', 'curriculum');
   }
   if (perms.has('blueprints')) {
     tabs.push('blueprints');
@@ -506,6 +517,15 @@ export const StaffPortalApi = {
       body: JSON.stringify(payload),
     }),
 
+  /** The whole curriculum, straight from the database: also what somebody added a second ago. */
+  getCurriculum: (token: string) => portalReq<{ subjects: CurriculumSubject[] }>(token, '/api/v2/management/curriculum'),
+  addToCurriculum: (token: string, kind: 'subjects' | 'chapters' | 'topics', payload: CurriculumEntry & { subjectId?: number; chapterId?: number }) =>
+    portalReq<{ id: number; name: string }>(token, `/api/v2/management/curriculum/${kind}`, { method: 'POST', body: JSON.stringify(payload) }),
+  renameInCurriculum: (token: string, kind: 'subjects' | 'chapters' | 'topics', id: number, payload: CurriculumEntry) =>
+    portalReq<{ id: number; name: string }>(token, `/api/v2/management/curriculum/${kind}/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  checkExam: (token: string, payload: { slug: string; categorySlug: string; institutionCode?: string; opensAt: string; closesAt: string; parts?: ExamPartInput[]; level?: Level }) =>
+    portalReq<ExamCheck>(token, '/api/v2/management/exams/check', { method: 'POST', body: JSON.stringify(payload) }),
+
   listExamCategories: (token: string) =>
     portalReq<{ categories: ExamCategoryItem[] }>(token, '/api/v2/management/exam-categories'),
 
@@ -521,8 +541,8 @@ export const StaffPortalApi = {
       institutionCode?: string;
       unitCode?: string;
       blueprintCode?: string;
-      topicIds?: number[];
-      questionCount?: number;
+      parts?: ExamPartInput[];
+      level?: Level;
       opensAt: string;
       closesAt: string;
       durationSec: number;
