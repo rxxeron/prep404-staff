@@ -52,8 +52,10 @@ test('late answers do not undo newer work, and an error goes away when the name 
   });
   const form = () => ui.host.querySelector('[aria-label="Add subject"]'); const name = () => form().querySelector('input');
   await ui.click(ui.button('Add subject')); await ui.fill(name(), 'Statistics'); await ui.submit(form());
-  await ui.click(ui.button('Cancel')); await ui.click(ui.button('Add subject')); await ui.fill(name(), 'Logic');
+  await ui.click(ui.button('Cancel')); await ui.click(ui.button('Add subject')); await ui.click(ui.button('Add subject')); await ui.fill(name(), 'Logic');
   waiting[1](); await ui.settle(); assert.equal(name().value, 'Logic', 'the newer form stays open'); assert.match(ui.text(), /Statistics0 chapters/);
   waiting[0](); await ui.settle(); assert.match(ui.text(), /Statistics0 chapters/, 'the older list does not come back');
+  await ui.submit(form()); await ui.click(ui.button('Add subject')); waiting[2](); await ui.settle(); assert.equal(form(), null, 'a second click on the same button does not keep the form open');
+  await ui.click(ui.button('Add subject')); await ui.fill(name(), 'Logic');
   refuse = true; await ui.submit(form()); await ui.settle(); assert.ok(form().querySelector('[role=alert]')); await ui.fill(name(), 'Logic two'); assert.equal(form().querySelector('[role=alert]'), null);
 });

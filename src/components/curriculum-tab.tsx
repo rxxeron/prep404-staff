@@ -127,7 +127,7 @@ export const CurriculumTab: React.FC<{ token: string; canEdit?: boolean }> = ({ 
 
   const subject = subjects.find((s) => s.id === subjectId) ?? subjects[0] ?? null;
   const forms = useRef(0); // which opening of a form this is: a save that ends late must not close a newer one
-  const open = (id: string) => { forms.current++; setNotice(null); setForm(id); };
+  const open = (id: string) => { if (id === form) return; forms.current++; setNotice(null); setForm(id); };
   const close = () => { forms.current++; setForm(null); };
   const add = (kind: Kind, parent: { subjectId?: number; chapterId?: number }) => async (entry: CurriculumEntry) => {
     const mine = forms.current;
